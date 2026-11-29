@@ -2,9 +2,13 @@ package az.borcdefteri.notifications;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -14,7 +18,7 @@ import java.util.UUID;
 @Service
 public class NotificationService {
 
-    public record StoredNotification(String kind, String title, String message, OffsetDateTime createdAt) {}
+    public record StoredNotification(UUID id, String kind, String title, String message, OffsetDateTime createdAt) {}
 
     private final JdbcClient jdbc;
 
@@ -35,12 +39,44 @@ public class NotificationService {
 
     public List<StoredNotification> recent(UUID storeId, OffsetDateTime since) {
         return jdbc.sql("""
-                SELECT kind, title, message, created_at FROM store_notifications
+                SELECT id, kind, title, message, created_at FROM store_notifications
                 WHERE store_id = :s AND created_at >= :since ORDER BY created_at DESC LIMIT 10
                 """)
                 .param("s", storeId).param("since", since)
-                .query((rs, n) -> new StoredNotification(rs.getString("kind"), rs.getString("title"),
+                .query((rs, n) -> new StoredNotification(rs.getObject("id", UUID.class), rs.getString("kind"), rs.getString("title"),
                         rs.getString("message"), rs.getObject("created_at", OffsetDateTime.class)))
                 .list();
+    }
+
+    /** Stable key of a notification: the stored one's id, or a hash of what a computed one says. */
+    public static String key(UUID storedId, String type, String title, String message, java.time.LocalDate date) {
+        if (storedId != null) return "s" + storedId.toString().replace("-", "");
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256").digest(
+                    (type + "|" + title + "|" + message + "|" + date).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return "c" + java.util.HexFormat.of().formatHex(h, 0, 16);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The keys this user has marked as read in this store. */
+    public Set<String> readKeys(UUID userId, UUID storeId) {
+        return new HashSet<>(jdbc.sql("SELECT note_key FROM notification_reads WHERE user_id = :u AND store_id = :s")
+                .param("u", userId).param("s", storeId).query(String.class).list());
+    }
+
+    /** "Oxundu": marks the given keys read for this user (idempotent) and prunes old reads. */
+    @Transactional
+    public void markRead(UUID userId, UUID storeId, Collection<String> keys) {
+        for (String k : new HashSet<>(keys)) {
+            if (k == null || k.isBlank() || k.length() > 64) continue;
+            jdbc.sql("""
+                    INSERT INTO notification_reads (user_id, store_id, note_key) VALUES (:u, :s, :k)
+                    ON CONFLICT (user_id, store_id, note_key) DO NOTHING
+                    """).param("u", userId).param("s", storeId).param("k", k).update();
+        }
+        jdbc.sql("DELETE FROM notification_reads WHERE user_id = :u AND store_id = :s AND read_at < :old")
+                .param("u", userId).param("s", storeId).param("old", OffsetDateTime.now().minusDays(90)).update();
     }
 }

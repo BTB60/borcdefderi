@@ -40,6 +40,7 @@ class _BorcdefteriAppState extends State<BorcdefteriApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'HesabPro',
+      navigatorKey: NotificationAlerts.navigatorKey, // the notification banner and "open Bildirişlər" use it
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       locale: const Locale('az'),

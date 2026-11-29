@@ -697,7 +697,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
   }, [customers, customerQuery]);
 
   return (
-    <div className={fill ? "grid h-full min-h-0 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(500px,560px)] lg:grid-rows-[minmax(0,1fr)]" : "grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]"}>
+    <div className={fill ? "grid h-full min-h-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(390px,440px)] lg:grid-rows-[minmax(0,1fr)]" : "grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]"}>
       {printError && typeof document !== "undefined" && createPortal(
         <div role="alert" className="fixed inset-x-0 top-3 z-[1000] mx-auto flex w-[min(640px,calc(100%-32px))] items-start gap-3 rounded-2xl bg-rose-600 px-4 py-3 text-sm text-white shadow-xl">
           <span aria-hidden="true" className="text-lg leading-none">🖨</span>
@@ -707,7 +707,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
         document.body,
       )}
       {/* ---------------- catalogue ---------------- */}
-      <section className={cx("min-w-0 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200/70 sm:p-5", fill && "flex min-h-0 flex-col")}>
+      <section className={cx("min-w-0 rounded-[1.4rem] bg-white p-4 shadow-[0_12px_36px_-24px_rgba(15,23,42,0.32)] ring-1 ring-slate-200/80 sm:p-5", fill && "flex min-h-0 flex-col")}>
         <form onSubmit={onSearchEnter} className="relative">
           <svg viewBox="0 0 24 24" className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path d="M3 5v14M7 5v14M11 5v14M14 5v14M18 5v14M21 5v14" /></svg>
           <input
@@ -717,7 +717,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
             onChange={(e) => { setSearch(e.target.value); setError(null); }}
             placeholder="Məhsul adı, kod və ya barkod — skanerlə oxudun və Enter"
             aria-label="Məhsul axtar"
-            className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3.5 pl-12 pr-20 text-base text-navy-800 outline-none transition focus:border-gold-500 focus:bg-white focus:shadow-glow"
+            className="w-full rounded-2xl border border-slate-200/90 bg-slate-50/80 py-3.5 pl-12 pr-20 text-base text-navy-800 shadow-inner shadow-slate-100/60 outline-none transition placeholder:text-slate-400 focus:border-gold-500 focus:bg-white focus:shadow-glow"
           />
           <span className="absolute right-4 top-1/2 -translate-y-1/2"><Kbd>F2</Kbd></span>
         </form>
@@ -761,7 +761,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
                   <button key={p.id} type="button" disabled={out} onClick={() => pick(p)}
                     className={cx(
                       "group relative flex flex-col overflow-hidden rounded-2xl border bg-white text-left transition-all duration-150",
-                      out ? "cursor-not-allowed border-slate-200 opacity-50" : "border-slate-200 hover:-translate-y-0.5 hover:border-gold-500 hover:shadow-card active:scale-[0.98]",
+                      out ? "cursor-not-allowed border-slate-200 opacity-50" : "border-slate-200/80 hover:-translate-y-0.5 hover:border-gold-500 hover:shadow-[0_14px_28px_-18px_rgba(15,23,42,0.35)] active:scale-[0.98]",
                       flash === p.id && "ring-2 ring-gold-500",
                     )}>
                     <Thumb product={p} className={cx("w-full text-2xl", touch ? "h-32" : "h-24")} />
@@ -793,9 +793,9 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
       </section>
 
       {/* ---------------- receipt ---------------- */}
-      <aside className={cx("flex min-w-0 flex-col overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-slate-200/70",
+      <aside className={cx("flex min-w-0 flex-col overflow-hidden rounded-[1.4rem] bg-white shadow-[0_16px_40px_-24px_rgba(15,23,42,0.38)] ring-1 ring-slate-200/80",
         fill ? "min-h-0 lg:h-full" : "xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)]")}>
-        <header className="flex items-center justify-between bg-gradient-to-r from-navy-900 via-navy-800 to-navy-800 px-5 py-4 text-white shadow-sm">
+        <header className="flex items-center justify-between bg-navy-900 px-5 py-4 text-white shadow-sm">
           <div>
             <p className="font-serif text-lg font-semibold">Çek</p>
             <p className="text-xs text-white/60">{cart.length === 0 ? "Səbət boşdur" : `${cart.length} məhsul${itemCount > 0 ? ` · ${qtyText(itemCount)} ədəd` : ""}`}</p>
@@ -950,7 +950,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
         </div>
 
         {/* totals + payment */}
-        <div className="flex min-h-0 flex-1 flex-col border-t border-slate-200 bg-slate-50/60">
+        <div className="flex min-h-0 flex-1 flex-col border-t border-slate-200/80 bg-slate-50/50">
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-3 pt-4">
           <div className="flex items-center justify-between text-sm text-slate-600"><span>Ara cəmi</span><span className="tabular-nums">{formatMoney(subtotal)}</span></div>
           <div className="flex items-center justify-between gap-3 text-sm text-slate-600">

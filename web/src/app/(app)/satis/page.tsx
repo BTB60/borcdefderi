@@ -95,6 +95,7 @@ function MobileSales() {
   return (
     <div className="pb-24 pt-2">
       {error && <Alert>{error}</Alert>}
+      <ShiftBar />
       {!data ? <Spinner /> : (
         <>
           <StatTile label="Bu ayın satışları (xalis)" value={appMoney(data.sum)} hint={`${data.total} satış`} />

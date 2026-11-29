@@ -6,6 +6,7 @@ import { ApiError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatMoney, todayBaku } from "@/lib/format";
 import type { MonthPoint, Pnl } from "@/lib/types";
+import { AppCard, Chip, StatTile, appDate, appMoney, useIsPhone } from "@/components/mobile/AppUI";
 
 interface ProductProfit { productId: string; name: string; unit: string | null; quantity: number; revenue: number; cost: number; profit: number; marginPct: number }
 
@@ -24,6 +25,8 @@ export default function FinancePage() {
   const [months, setMonths] = useState<MonthPoint[] | null>(null);
   const [products, setProducts] = useState<ProductProfit[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const phone = useIsPhone();
+  const [period, setPeriod] = useState("month");
 
   useEffect(() => {
     if (!isOwner && !can("REPORTS")) return;
@@ -37,6 +40,89 @@ export default function FinancePage() {
 
   if (!isOwner && !can("REPORTS")) return <Card><EmptyState title="Bu bölmə üçün “Hesabatlar” icazəsi lazımdır" /></Card>;
   const max = Math.max(1, ...(months ?? []).flatMap((m) => [m.netSales, m.expenses + m.costOfGoods, Math.abs(m.netResult)]));
+
+  // phones: the mobile app's "Hesabat" (reports_screen.dart)
+  if (phone) {
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const pick = (k: string) => {
+      setPeriod(k);
+      const t = new Date(today);
+      if (k === "today") setRange({ from: today, to: today });
+      if (k === "week") { const d = new Date(t); d.setDate(t.getDate() - ((t.getDay() + 6) % 7)); setRange({ from: iso(d), to: today }); }
+      if (k === "month") setRange({ from: today.slice(0, 8) + "01", to: today });
+      if (k === "lastMonth") setRange({ from: iso(new Date(t.getFullYear(), t.getMonth() - 1, 1)), to: iso(new Date(t.getFullYear(), t.getMonth(), 0)) });
+      if (k === "year") setRange({ from: today.slice(0, 5) + "01-01", to: today });
+    };
+    const change = (now: number, before: number) => before === 0 ? (now === 0 ? undefined : "Əvvəlki dövrdə 0")
+      : `${now - before >= 0 ? "+" : ""}${Math.round(((now - before) / Math.abs(before)) * 100)}% əvvəlki dövrə görə`;
+    type R = [string, number | string, boolean?, boolean?];
+    const Section = ({ title, rows }: { title: string; rows: R[] }) => (
+      <AppCard className="mx-0 px-4 py-3.5">
+        <p className="mb-1.5 font-bold text-navy-800">{title}</p>
+        {rows.map(([label, v, bold, colored]) => (
+          <div key={label} className="flex justify-between py-1.5 text-[15px]">
+            <span className={bold ? "font-bold text-[#424242]" : "text-[#424242]"}>{label}</span>
+            <span className={bold ? "font-bold" : "font-medium"} style={{ color: colored && typeof v === "number" ? (v >= 0 ? "#388E3C" : "#D32F2F") : "#1b1b1f" }}>
+              {typeof v === "number" ? appMoney(v) : v}
+            </span>
+          </div>
+        ))}
+      </AppCard>
+    );
+    return (
+      <>
+        <PageHeader title="Hesabat" />
+        {error && <div className="mb-2"><Alert>{error}</Alert></div>}
+        <div className="flex flex-wrap gap-2 pt-2">
+          {([["today", "Bu gün"], ["week", "Bu həftə"], ["month", "Bu ay"], ["lastMonth", "Keçən ay"], ["year", "Bu il"], ["custom", "Tarix seç"]] as const).map(([k, l]) => (
+            <Chip key={k} selected={period === k} onClick={() => (k === "custom" ? setPeriod("custom") : pick(k))}>{l}</Chip>
+          ))}
+        </div>
+        {period === "custom" && (
+          <div className="mt-2 flex gap-2">
+            <Input type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} aria-label="Başlanğıc" />
+            <Input type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} aria-label="Son" />
+          </div>
+        )}
+        <p className="mt-2 text-[13px] text-[#757575]">{range.from === range.to ? appDate(range.from) : `${appDate(range.from)} — ${appDate(range.to)}`}</p>
+        {!pnl ? <Spinner /> : (
+          <div className="mt-3 space-y-3 pb-6">
+            <div className="grid grid-cols-2 gap-3">
+              <StatTile label="Xalis satış" value={appMoney(pnl.netSales)} hint={change(pnl.netSales, pnl.previous.netSales)} />
+              <StatTile label="Xalis mənfəət" value={appMoney(pnl.netResult)} hint={change(pnl.netResult, pnl.previous.netResult)} />
+              <StatTile label="Məhsul mənfəəti" value={appMoney(pnl.grossProfit)} hint={pnl.netSales ? `Marja: ${Math.round((pnl.grossProfit / pnl.netSales) * 100)}%` : undefined} />
+              <StatTile label="Xərclər" value={appMoney(pnl.expenses)} hint={change(pnl.expenses, pnl.previous.expenses)} />
+            </div>
+            <Section title="Mənfəət hesablanması" rows={[
+              ["Satış", pnl.sales], ["Qaytarma", -pnl.returns], ["Xalis satış", pnl.netSales, true], ["Malın maya dəyəri", -pnl.costOfGoods],
+              ["Məhsul mənfəəti", pnl.grossProfit, true], ["Xərclər", -pnl.expenses], ["Xalis mənfəət", pnl.netResult, true, true],
+            ]} />
+            <Section title="Satış və pul axını" rows={[
+              ["Satış sayı", String(pnl.saleCount)], ["Orta çek", pnl.saleCount ? pnl.netSales / pnl.saleCount : 0],
+              ["Dərhal ödənilən (nağd + kart)", pnl.salesPaidNow], ["Nisyə satış", pnl.salesOnCredit],
+              ["Borc yığımı", pnl.debtCollections], ["Tədarükçüyə ödəniş", pnl.supplierPayments],
+            ]} />
+            <p className="px-1 text-xs text-[#757575]">Borc yığımı və tədarükçü ödənişləri mənfəətə daxil edilmir.</p>
+            {products && products.length > 0 && (
+              <>
+                <h2 className="pt-3 text-base font-bold text-[#1b1b1f]">Məhsullar üzrə mənfəət</h2>
+                <p className="-mt-2 text-xs text-[#757575]">Satış − maya dəyəri, ən çox mənfəət gətirən yuxarıda</p>
+                <AppCard className="mx-0">
+                  {products.slice(0, 20).map((x) => (
+                    <div key={x.productId} className="flex items-center justify-between border-b border-[#F5F5F5] px-4 py-2.5 last:border-0">
+                      <span className="min-w-0"><span className="block truncate text-[15px] text-[#1b1b1f]">{x.name}</span>
+                        <span className="text-xs text-[#757575]">satış {appMoney(x.revenue)} · marja {Math.round(x.marginPct)}%</span></span>
+                      <span className="ml-3 font-bold" style={{ color: x.profit >= 0 ? "#388E3C" : "#D32F2F" }}>{appMoney(x.profit)}</span>
+                    </div>
+                  ))}
+                </AppCard>
+              </>
+            )}
+          </div>
+        )}
+      </>
+    );
+  }
 
   return (
     <>

@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { useReturnApproval } from "@/components/sales/ApprovalPin";
 import { formatDate, formatDateTime, formatMoney, todayBaku } from "@/lib/format";
 import type { CashAccount, CashKind, CashMovement, DayReport, MovementKind } from "@/lib/types";
+import { ActionSheet, AppCard, Fab, ListTile, MI, appDate, appMoney, useIsPhone } from "@/components/mobile/AppUI";
 
 const KIND_LABEL: Record<CashKind, string> = { CASH: "Nağd kassa", BANK: "Bank hesabı", CARD: "Kart hesabı" };
 const MOVE_LABEL: Record<MovementKind, string> = {
@@ -46,6 +47,8 @@ export default function CashPage() {
   const [action, setAction] = useState<{ type: Action; accountId?: string; edit?: CashAccount } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const phone = useIsPhone();
+  const [sheet, setSheet] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
   const approval = useReturnApproval();
 
@@ -95,6 +98,74 @@ export default function CashPage() {
 
   const total = (k: CashKind) => (accounts ?? []).filter((a) => a.kind === k).reduce((s, a) => s + a.balance, 0);
   const done = (msg: string) => { setAction(null); setNotice(msg); load(); if (tab === "day") loadDay(); };
+
+  const actionModal = action && accounts && (
+    action.type === "account"
+      ? <AccountModal edit={action.edit} onClose={() => setAction(null)} onDone={done} />
+      : <MoveModal type={action.type} accounts={accounts.filter((a) => a.active)} accountId={action.accountId} onClose={() => setAction(null)} onDone={done} />
+  );
+
+  // phones: the mobile app's "Kassa və bank" (cash_screen.dart)
+  if (phone) {
+    const TILE: [CashKind, string, string][] = [["CASH", "Nağd kassa", "#059669"], ["BANK", "Bank hesabı", "#0284C7"], ["CARD", "Kart hesabı", "#7C3AED"]];
+    return (
+      <>
+        {confirmDialog}
+        {approval.dialog}
+        <PageHeader title="Kassa və bank" />
+        {notice && <div className="mb-2"><Alert kind="success">{notice}</Alert></div>}
+        {error && <div className="mb-2"><Alert>{error}</Alert></div>}
+        {!accounts ? <Spinner /> : (
+          <div className="pb-24 pt-2">
+            <div className="grid grid-cols-3 gap-2">
+              {TILE.map(([k, label, color]) => (
+                <div key={k} className="rounded-xl px-3 py-2.5 text-white" style={{ background: color }}>
+                  <p className="text-[11px] text-white/70">{label}</p>
+                  <p className="truncate text-base font-extrabold">{appMoney(total(k))}</p>
+                </div>
+              ))}
+            </div>
+            <div className="-mx-1 mt-2">
+              {accounts.map((a) => (
+                <AppCard key={a.id}>
+                  <ListTile onClick={() => setAction({ type: "count", accountId: a.id })}
+                    title={`${a.name}${a.isDefault ? " · əsas" : ""}${a.active ? "" : " (deaktiv)"}`} subtitle={KIND_LABEL[a.kind]}
+                    trailing={<span className="text-xs font-bold text-[#1b1b1f]">{appMoney(a.balance)}</span>} />
+                </AppCard>
+              ))}
+            </div>
+            <p className="mt-1 text-[11px] text-[#757575]">Borc ödənişləri avtomatik düşür: nağd → əsas kassa, kart → kart hesabı, köçürmə → bank.</p>
+            <h2 className="mb-1 mt-4 text-base font-bold text-navy-800">Hərəkətlər</h2>
+            {!moves || moves.length === 0 ? <p className="py-10 text-center font-semibold text-[#1b1b1f]">Hərəkət yoxdur</p> : (
+              <div className="bg-white">
+                {moves.map((m) => {
+                  const inflow = m.direction === "IN";
+                  const color = inflow ? "#388E3C" : "#D32F2F";
+                  return (
+                    <ListTile key={m.id} leading={<MI name={inflow ? "south_west" : "north_east"} style={{ color }} />}
+                      title={MOVE_LABEL[m.kind]}
+                      subtitle={[appDate(m.occurredOn), m.accountName, m.note, m.actorName].filter(Boolean).join(" · ")}
+                      trailing={<span className="text-xs font-bold" style={{ color }}>{inflow ? "+" : "−"}{appMoney(m.amount)}</span>} />
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+        <Fab icon="add" label="Əməliyyat" onClick={() => setSheet(true)} />
+        {sheet && (
+          <ActionSheet onClose={() => setSheet(false)} items={[
+            { icon: "south_west", label: "Mədaxil", onClick: () => setAction({ type: "deposit" }) },
+            { icon: "north_east", label: "Məxaric", onClick: () => setAction({ type: "withdraw" }) },
+            { icon: "swap_horiz", label: "Köçürmə", onClick: () => setAction({ type: "transfer" }) },
+            { icon: "fact_check", label: "Kassa sayımı", onClick: () => setAction({ type: "count" }) },
+            ...(isOwner ? [{ icon: "add", label: "Yeni hesab", onClick: () => setAction({ type: "account" as const }) }] : []),
+          ]} />
+        )}
+        {actionModal}
+      </>
+    );
+  }
 
   return (
     <>
@@ -233,11 +304,7 @@ export default function CashPage() {
         )}
       </Card>
 
-      {action && accounts && (
-        action.type === "account"
-          ? <AccountModal edit={action.edit} onClose={() => setAction(null)} onDone={done} />
-          : <MoveModal type={action.type} accounts={accounts.filter((a) => a.active)} accountId={action.accountId} onClose={() => setAction(null)} onDone={done} />
-      )}
+      {actionModal}
     </>
   );
 }

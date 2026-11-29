@@ -115,6 +115,27 @@ class DebtPaymentTest extends IntegrationTestBase {
     }
 
     @Test
+    void overdueFilterListsOnlyUnpaidDebtsPastTheirDueDate() throws Exception {
+        String owner = register("Gecikmə Mağazası");
+        activateSubscription(owner, "MONTHLY");
+        java.time.LocalDate today = java.time.LocalDate.now(clock);
+        UUID late = createCustomer(owner, "Gecikən Müştəri", "+994501112290");
+        UUID onTime = createCustomer(owner, "Vaxtında Müştəri", "+994501112291");
+        UUID paidLate = createCustomer(owner, "Ödəmiş Müştəri", "+994501112292");
+        for (Object[] c : new Object[][] {{late, today.minusDays(3)}, {onTime, today.plusDays(3)}, {paidLate, today.minusDays(3)}}) {
+            post(owner, "/api/customers/" + c[0] + "/charge", Map.of("debtType", "CUSTOMER_DEBT", "amount", "30.00",
+                    "date", today.minusDays(10).toString(), "dueDate", c[1].toString())).andExpect(status().isOk());
+        }
+        String paidDebt = body(get(owner, "/api/debts?type=CUSTOMER_DEBT&q=1112292")).get("items").get(0).get("id").asText();
+        pay(owner, UUID.fromString(paidDebt), "30.00", "CASH").andExpect(status().isCreated());
+
+        get(owner, "/api/debts?type=CUSTOMER_DEBT&status=OVERDUE")
+                .andExpect(jsonPath("$.total", is(1)))
+                .andExpect(jsonPath("$.items[0].partyName", is("Gecikən Müştəri")))
+                .andExpect(jsonPath("$.totals.remaining", is(30.0)));
+    }
+
+    @Test
     void dashboardTotalsComeFromPostgresAndSplitCashAndCard() throws Exception {
         String owner = register("Dashboard Mağazası");
         activateSubscription(owner, "SEMI_ANNUAL");

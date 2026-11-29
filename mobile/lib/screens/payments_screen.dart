@@ -87,7 +87,11 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                     if (i == 0) {
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 10),
-                        child: Text('Cəmi: ${formatMoney(total)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                        child: StatTile(
+                          label: 'Göstərilən ödənişlər',
+                          value: formatMoney(total),
+                          hint: '${visible.length} əməliyyat',
+                        ),
                       );
                     }
                     final p = visible[i - 1];

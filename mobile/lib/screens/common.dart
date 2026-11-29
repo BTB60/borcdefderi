@@ -42,10 +42,17 @@ class EmptyState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: navy)),
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(color: gold.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(18)),
+                child: const Icon(Icons.inbox_outlined, color: navy, size: 26),
+              ),
+              const SizedBox(height: 16),
+              Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: navy)),
               if (text != null) ...[
                 const SizedBox(height: 6),
-                Text(text!, textAlign: TextAlign.center, style: TextStyle(color: Colors.grey.shade600)),
+                Text(text!, textAlign: TextAlign.center, style: const TextStyle(color: inkMuted, height: 1.4)),
               ],
             ],
           ),

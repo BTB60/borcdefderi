@@ -199,21 +199,18 @@ class _CashScreenState extends State<CashScreen> {
                       },
                       child: ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 96), children: [
                         Row(children: [
-                          for (final k in const [
-                            ['CASH', Color(0xFF059669)],
-                            ['BANK', Color(0xFF0284C7)],
-                            ['CARD', Color(0xFF7C3AED)],
-                          ])
+                          for (final kind in const ['CASH', 'BANK', 'CARD'])
                             Expanded(
                               child: Container(
                                 margin: const EdgeInsets.symmetric(horizontal: 3),
                                 padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(color: k[1] as Color, borderRadius: BorderRadius.circular(16)),
+                                decoration: BoxDecoration(color: navy, borderRadius: BorderRadius.circular(16)),
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  Text(_kindLabels[k[0]]!, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                                  Text(_kindLabels[kind]!, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                                  const SizedBox(height: 5),
                                   FittedBox(
-                                      child: Text(formatMoney(total(k[0] as String)),
-                                          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800))),
+                                      child: Text(formatMoney(total(kind)),
+                                          style: const TextStyle(color: gold, fontSize: 16, fontWeight: FontWeight.w800))),
                                 ]),
                               ),
                             ),

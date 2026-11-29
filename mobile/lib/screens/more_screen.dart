@@ -38,12 +38,16 @@ class MoreScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Daha')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Card(
+          color: navy,
           child: ListTile(
             leading: UserAvatar(session: session, name: me.fullName, version: me.hasAvatar ? me.avatarVersion : null),
-            title: Text(me.fullName, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text('${me.email}\n${me.isOwner ? 'Mağaza sahibi' : me.isSupportAdmin ? 'Köməkçi admin' : me.isSuperAdmin ? 'Platforma administratoru' : jobTitleLabels[me.jobTitle] ?? 'İşçi'}'),
+            title: Text(me.fullName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+            subtitle: Text(
+              '${me.email}\n${me.isOwner ? 'Mağaza sahibi' : me.isSupportAdmin ? 'Köməkçi admin' : me.isSuperAdmin ? 'Platforma administratoru' : jobTitleLabels[me.jobTitle] ?? 'İşçi'}',
+              style: const TextStyle(color: Colors.white70),
+            ),
             isThreeLine: true,
-            trailing: const Icon(Icons.settings_outlined),
+            trailing: const Icon(Icons.settings_outlined, color: Colors.white70),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProfileScreen(session: session))),
           ),
         ),

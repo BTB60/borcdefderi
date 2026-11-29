@@ -1,21 +1,63 @@
 import 'package:flutter/material.dart';
 
-const navy = Color(0xFF101C35);
-const gold = Color(0xFFD6AD60);
-const canvas = Color(0xFFF5F7FB);
+const navy = Color(0xFF14233B);
+const gold = Color(0xFFE2B660);
+const canvas = Color(0xFFF4F6F9);
+const inkMuted = Color(0xFF718096);
+const line = Color(0xFFE6EAF0);
 
 ThemeData buildTheme() {
-  final scheme = ColorScheme.fromSeed(seedColor: navy, primary: navy, secondary: gold, surface: Colors.white);
+  final scheme = ColorScheme.fromSeed(
+    seedColor: navy,
+    primary: navy,
+    secondary: gold,
+    surface: Colors.white,
+    error: const Color(0xFFB54745),
+  );
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: canvas,
-    appBarTheme: const AppBarTheme(backgroundColor: canvas, foregroundColor: navy, elevation: 0, centerTitle: false),
+    appBarTheme: const AppBarTheme(
+      backgroundColor: Colors.white,
+      foregroundColor: navy,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+      titleTextStyle: TextStyle(color: navy, fontSize: 20, fontWeight: FontWeight.w700),
+      iconTheme: IconThemeData(color: navy),
+    ),
     cardTheme: CardThemeData(
       color: Colors.white,
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Colors.grey.shade200)),
+      margin: const EdgeInsets.symmetric(vertical: 5),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: line)),
     ),
+    listTileTheme: const ListTileThemeData(
+      iconColor: inkMuted,
+      contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      minVerticalPadding: 8,
+      titleTextStyle: TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w600),
+      subtitleTextStyle: TextStyle(color: inkMuted, fontSize: 13, height: 1.4),
+    ),
+    dividerTheme: const DividerThemeData(color: line, thickness: 1, space: 1),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: navy,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      showDragHandle: true,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    ),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(color: navy),
     // Box border whose label floats INSIDE the field (not onto the top line), so fields stacked without spacing never
     // overlap each other's labels.
     inputDecorationTheme: InputDecorationTheme(
@@ -39,8 +81,32 @@ ThemeData buildTheme() {
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      indicatorColor: gold.withValues(alpha: 0.25),
-      labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: navy)),
+      backgroundColor: Colors.white,
+      indicatorColor: gold.withValues(alpha: 0.22),
+      height: 72,
+      elevation: 0,
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+            fontSize: 11,
+            fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+            color: states.contains(WidgetState.selected) ? navy : inkMuted,
+          )),
+      iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+            size: 22,
+            color: states.contains(WidgetState.selected) ? navy : inkMuted,
+          )),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: navy,
+      foregroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: Colors.white,
+      selectedColor: gold.withValues(alpha: 0.24),
+      side: const BorderSide(color: line),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      labelStyle: const TextStyle(color: navy, fontWeight: FontWeight.w600),
     ),
   );
 }

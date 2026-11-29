@@ -50,7 +50,7 @@ jobs:
             echo "keyAlias=${ANDROID_KEY_ALIAS:-hesabpro}"
             echo "keyPassword=$ANDROID_KEYSTORE_PASSWORD"
           } > android/key.properties
-      - run: flutter build apk --release --build-name=0.1.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=API_URL=https://borcdefderi.onrender.com
+      - run: flutter build apk --release --build-name=0.1.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=API_URL=https://api.hesabpro.cloud
       - run: cp build/app/outputs/flutter-apk/app-release.apk HesabPro-Kart.apk
       - uses: actions/upload-artifact@v4
         with:

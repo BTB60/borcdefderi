@@ -4,8 +4,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// The HesabPro API. Build with --dart-define=API_URL=https://borcdefderi.onrender.com (the default).
-const String apiBaseUrl = String.fromEnvironment('API_URL', defaultValue: 'https://borcdefderi.onrender.com');
+/// The HesabPro API. Build with --dart-define=API_URL=https://api.hesabpro.cloud (the default).
+const String apiBaseUrl = String.fromEnvironment('API_URL', defaultValue: 'https://api.hesabpro.cloud');
 
 class ApiException implements Exception {
   const ApiException(this.status, this.code, this.message);

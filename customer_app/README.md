@@ -12,8 +12,8 @@ Server: `/api/public/customer-app/*` (`CustomerAppService`). Müştəri tokeni m
 ```bash
 cd customer_app
 flutter pub get
-flutter run --dart-define=API_URL=https://borcdefderi.onrender.com
-flutter build apk --release --dart-define=API_URL=https://borcdefderi.onrender.com
+flutter run --dart-define=API_URL=https://api.hesabpro.cloud
+flutter build apk --release --dart-define=API_URL=https://api.hesabpro.cloud
 ```
 
 CI (`.github/workflows/customer-app.yml`) main-ə hər birləşmədə APK-nı yığıb `kart-latest` buraxılışına qoyur.

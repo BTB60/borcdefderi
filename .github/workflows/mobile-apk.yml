@@ -57,7 +57,7 @@ jobs:
         if: env.ANDROID_KEYSTORE_BASE64 == ''
         run: echo "::warning::ANDROID_KEYSTORE_BASE64 secret is missing - the APK is signed with a temporary debug key and will not install over older versions"
       # every build gets a higher version (0.2.<run>), so a new APK installs over the old one and the site can show it
-      - run: flutter build apk --release --build-name=0.2.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=API_URL=https://borcdefderi.onrender.com
+      - run: flutter build apk --release --build-name=0.2.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=API_URL=https://api.hesabpro.cloud
       - run: cp build/app/outputs/flutter-apk/app-release.apk HesabPro.apk
       - uses: actions/upload-artifact@v4
         with:

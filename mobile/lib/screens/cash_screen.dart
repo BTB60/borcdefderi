@@ -58,21 +58,21 @@ class _CashScreenState extends State<CashScreen> {
 
   void _reload() => setState(() => _data = _fetch());
 
-  /// Deletes a sale from the Kassa: the sale is cancelled (goods back to stock, money out of the till,
-  /// its unpaid part off the customer's debt) and both its rows leave the list.
+  /// Returns a whole sale from the Kassa: all its goods come back (stock up, money out of the till,
+  /// its unpaid part off the customer's debt); the sale stays in the history with its return.
   Future<void> _deleteSale(Map<String, dynamic> m) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Satışı sil'),
+        title: const Text('Satışı geri qaytar'),
         content: Text('${m['note'] ?? 'Satış'} · ${formatMoney((m['amount'] as num).toDouble())}\n\n'
-            'Satış ləğv edilir: mal anbara qayıdır, pul kassadan çıxılır, nisyə hissəsi müştərinin borcundan silinir.'),
+            'Bütün mallar geri qaytarılır: mal anbara qayıdır, pul kassadan çıxılır, nisyə hissəsi müştərinin borcundan silinir.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Ləğv et')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Geri')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEA580C)),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Sil'),
+            child: const Text('Qaytar'),
           ),
         ],
       ),
@@ -80,10 +80,21 @@ class _CashScreenState extends State<CashScreen> {
     if (ok != true || !mounted) return;
     try {
       // above the store's return limit the manager approves with a PIN or the manager card
+      final sale = await widget.session.api.get('/api/sales/${m['saleId']}') as Map<String, dynamic>;
+      final items = [
+        for (final i in ((sale['items'] as List?) ?? const []).cast<Map<String, dynamic>>())
+          if ((i['quantity'] as num) - ((i['returnedQty'] as num?) ?? 0) > 0)
+            {'saleItemId': i['id'], 'quantity': (i['quantity'] as num) - ((i['returnedQty'] as num?) ?? 0)},
+      ];
+      if (items.isEmpty) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bu satış artıq qaytarılıb')));
+        return;
+      }
+      if (!mounted) return;
       final done = await withReturnApproval(context,
-          (pin) => widget.session.api.post('/api/sales/${m['saleId']}/cancel', {'approvalPin': pin}));
+          (pin) => widget.session.api.post('/api/sales/${m['saleId']}/returns', {'items': items, 'approvalPin': pin}));
       if (done == null || !mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Satış silindi')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Satış geri qaytarıldı')));
       _reload();
     } catch (e) {
       if (mounted) showError(context, e);
@@ -240,7 +251,7 @@ class _CashScreenState extends State<CashScreen> {
                           SwipeActions(
                             actions: [
                               if (canDeleteSale && m['kind'] == 'SALE' && m['saleId'] != null)
-                                SwipeAction.delete(() => _deleteSale(m)),
+                                SwipeAction(icon: Icons.assignment_return_outlined, label: 'Qaytar', color: const Color(0xFFEA580C), onTap: () => _deleteSale(m)),
                             ],
                             child: ListTile(
                             contentPadding: EdgeInsets.zero,
@@ -260,9 +271,9 @@ class _CashScreenState extends State<CashScreen> {
                                       color: m['direction'] == 'IN' ? Colors.green.shade700 : Colors.red.shade700)),
                               if (canDeleteSale && m['kind'] == 'SALE' && m['saleId'] != null)
                                 IconButton(
-                                  tooltip: 'Satışı sil',
+                                  tooltip: 'Satışı geri qaytar',
                                   visualDensity: VisualDensity.compact,
-                                  icon: Icon(Icons.delete_outline, color: Colors.red.shade400),
+                                  icon: const Icon(Icons.assignment_return_outlined, color: Color(0xFFEA580C)),
                                   onPressed: () => _deleteSale(m),
                                 ),
                             ]),

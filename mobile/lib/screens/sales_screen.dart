@@ -208,29 +208,6 @@ class _SalesScreenState extends State<SalesScreen> {
     _reload();
   }
 
-  Future<void> _cancel(Map<String, dynamic> s) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${s['number']} ləğv edilsin?'),
-        content: const Text('Mallar anbara qayıdır, borc azalır, ödənilən pul kassadan qaytarılır.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Xeyr')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Ləğv et')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    try {
-      // above the store's return limit the manager approves with a PIN or the manager card
-      final done = await withReturnApproval(context,
-          (pin) => widget.session.api.post('/api/sales/${s['id']}/cancel', {'approvalPin': pin}));
-      if (done != null) _reload();
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
-  }
-
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Satış'), actions: [
@@ -274,8 +251,6 @@ class _SalesScreenState extends State<SalesScreen> {
                             color: const Color(0xFFEA580C),
                             onTap: () => _return(s),
                           ),
-                        if (s['status'] == 'COMPLETED' && widget.session.me!.mayChange(s['createdBy']))
-                          SwipeAction.delete(() => _cancel(s), label: 'Ləğv et'),
                       ],
                       child: ListTile(
                       title: Text('${s['number']}${s['customerName'] != null ? ' · ${s['customerName']}' : ''}',
@@ -298,16 +273,9 @@ class _SalesScreenState extends State<SalesScreen> {
                             icon: const Icon(Icons.assignment_return_outlined, color: Color(0xFFEA580C)),
                             onPressed: () => _return(s),
                           ),
-                        if (s['status'] == 'COMPLETED' && widget.session.me!.mayChange(s['createdBy']))
-                          IconButton(
-                            tooltip: 'Ləğv et',
-                            visualDensity: VisualDensity.compact,
-                            icon: Icon(Icons.delete_outline, color: Colors.red.shade400),
-                            onPressed: () => _cancel(s),
-                          ),
                       ]),
                       onTap: () => _pickShare(s),
-                      onLongPress: s['status'] == 'COMPLETED' && widget.session.me!.mayChange(s['createdBy']) ? () => _cancel(s) : null,
+                      onLongPress: s['status'] == 'COMPLETED' && _n(s['returnedAmount']) < _n(s['total']) ? () => _return(s) : null,
                     ),
                     ),
                   ),
@@ -1105,7 +1073,18 @@ class _ReturnSheetState extends State<_ReturnSheet> {
       child: ListView(shrinkWrap: true, children: [
         Text('Mal qaytarma · ${sale['number']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: navy)),
         if (sale['customerName'] != null) Text('${sale['customerName']}', style: TextStyle(color: Colors.grey.shade600)),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
+        // the whole receipt at once, or each product with − / + / Hamısı below
+        OutlinedButton.icon(
+          onPressed: () => setState(() {
+            for (final i in _items) {
+              if (_left(i) > 0) _qty['${i['id']}'] = _left(i);
+            }
+          }),
+          icon: const Icon(Icons.select_all),
+          label: const Text('Bütün çeki qaytar'),
+        ),
+        const SizedBox(height: 8),
         for (final i in _items)
           Card(
             margin: const EdgeInsets.only(bottom: 8),

@@ -72,7 +72,9 @@ public class AdminController {
 
     public record ResetDataRequest(@NotBlank @Size(max = 200) String confirmName) {}
 
-    public record PurgeRequest(@NotNull @Size(min = 1, max = 10) List<String> parts, @NotBlank @Size(max = 200) String confirmName) {}
+    public record PurgeRequest(@NotNull @Size(min = 1, max = 12) List<String> parts, @NotBlank @Size(max = 200) String confirmName) {}
+
+    public record PurgePreviewRequest(@NotNull @Size(min = 1, max = 12) List<String> parts) {}
 
     private final AdminService admin;
     private final AdminStoreService storesAdmin;
@@ -117,7 +119,13 @@ public class AdminController {
         return storesAdmin.resetData(id, req.confirmName());
     }
 
-    /** Wipes only the chosen parts (STOCK, PRODUCTS, SALES, DEBTS, CASH, EXPENSES, CUSTOMERS, POCKET). */
+    /** What a purge of the chosen parts would delete (counts per part, parts pulled in, blockers); deletes nothing. */
+    @PostMapping("/stores/{id}/purge/preview")
+    public Map<String, Object> purgePreview(@PathVariable UUID id, @Valid @RequestBody PurgePreviewRequest req) {
+        return purge.preview(id, req.parts());
+    }
+
+    /** Deletes only the chosen parts (see {@link AdminPurgeService#PART_DEFS}); the store's name must be typed. */
     @PostMapping("/stores/{id}/purge")
     public Map<String, Object> purge(@PathVariable UUID id, @Valid @RequestBody PurgeRequest req) {
         return purge.purge(id, req.parts(), req.confirmName());

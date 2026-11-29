@@ -10,10 +10,10 @@ import { ShiftBar, ShiftList } from "@/components/sales/Shift";
 import { useReturnApproval } from "@/components/sales/ApprovalPin";
 import { ApiError, api, openProtected } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
-import { useAuth } from "@/lib/auth";
 import { formatDate, formatDateTime, formatMoney, todayBaku } from "@/lib/format";
 import type { Sale, SalePage } from "@/lib/types";
 
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const num = (s: string) => (s.trim() === "" ? 0 : Number(s.replace(",", ".")));
 
 /** Satış: the point-of-sale terminal and the sales list with receipt, returns and cancel. */
@@ -118,7 +118,6 @@ function SalesList() {
 }
 
 function SaleModal({ sale, onClose, onChanged }: { sale: Sale; onClose: () => void; onChanged: (s: Sale) => void }) {
-  const { mayChange } = useAuth();
   const [ret, setRet] = useState<Record<string, string>>({});
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -140,21 +139,33 @@ function SaleModal({ sale, onClose, onChanged }: { sale: Sale; onClose: () => vo
     }
   }
 
-  async function doReturn() {
-    const items = Object.entries(ret).filter(([, v]) => num(v) > 0).map(([saleItemId, quantity]) => ({ saleItemId, quantity }));
+  const left = (i: Sale["items"][number]) => r3(i.quantity - i.returnedQty);
+  const openItems = sale.items.filter((i) => left(i) > 0);
+
+  async function send(items: { saleItemId: string; quantity: number | string }[]) {
     if (!items.length) return;
     await withApproval((approvalPin) => api<Sale>(`/api/sales/${sale.id}/returns`, { method: "POST", json: { items, reason: reason || null, approvalPin } }), "Qaytarılmadı");
   }
-  async function cancel() {
-    if (!(await confirm(<>{sale.number} ləğv edilsin? Mallar anbara qayıdır, borc azalır, ödənilən pul kassadan qaytarılır.</>, { danger: true, confirmLabel: "Ləğv et" }))) return;
-    await withApproval((approvalPin) => api<Sale>(`/api/sales/${sale.id}/cancel`, { method: "POST", json: { reason: reason || null, approvalPin } }), "Ləğv edilmədi");
+  async function doReturn() {
+    await send(Object.entries(ret).filter(([, v]) => num(v) > 0).map(([saleItemId, quantity]) => ({ saleItemId, quantity })));
+  }
+  /** One product: the typed amount, or all of it that is still unreturned. */
+  async function returnOne(i: Sale["items"][number]) {
+    const q = Math.min(num(ret[i.id] ?? "") || left(i), left(i));
+    if (!(await confirm(<>{i.name}: <b>{qtyWithUnit(q, i.unit)}</b> geri qaytarılsın? Mal anbara qayıdır, pulu əvvəlcə borcdan çıxılır, qalanı kassadan qaytarılır.</>, { confirmLabel: "↩ Qaytar" }))) return;
+    await send([{ saleItemId: i.id, quantity: q }]);
+  }
+  /** The whole receipt goes back as a return (not a cancel: the sale stays in the history with its return). */
+  async function returnAll() {
+    if (!(await confirm(<>{sale.number}: bütün mallar ({openItems.length}) geri qaytarılsın? Mallar anbara qayıdır, pul əvvəlcə borcdan çıxılır, qalanı kassadan qaytarılır.</>, { danger: true, confirmLabel: "↩ Hamısını qaytar" }))) return;
+    await send(openItems.map((i) => ({ saleItemId: i.id, quantity: left(i) })));
   }
   return (
     <Modal open size="xl" title={`Satış ${sale.number}`} onClose={onClose}
       footer={<>
         <Button variant="outline" onClick={() => openProtected(`/api/sales/${sale.id}/receipt`)}>Çek (PDF)</Button>
         <Button variant="outline" onClick={() => openProtected(`/api/sales/${sale.id}/invoice`)}>Qaimə-faktura</Button>
-        {active && mayChange(sale.createdBy) && <Button variant="danger" disabled={busy} onClick={cancel}>Satışı ləğv et</Button>}
+        {active && openItems.length > 0 && <Button variant="danger" disabled={busy} onClick={returnAll}>↩ Bütün çeki qaytar</Button>}
         <Button variant="ghost" onClick={onClose}>Bağla</Button>
       </>}>
       {error && <div className="mb-3"><Alert>{error}</Alert></div>}
@@ -168,7 +179,13 @@ function SaleModal({ sale, onClose, onChanged }: { sale: Sale; onClose: () => vo
               <Td className="text-right tabular-nums">{qtyWithUnit(Number(i.quantity), i.unit)}</Td>
               <Td className="text-right tabular-nums">{formatMoney(i.unitPrice)}</Td>
               <Td className="text-right tabular-nums">{formatMoney(i.lineTotal)}</Td>
-              {active && <Td>{i.quantity - i.returnedQty > 0 ? <Input type="number" min="0" max={i.quantity - i.returnedQty} step="0.001" className="w-24" value={ret[i.id] ?? ""} onChange={(e) => setRet({ ...ret, [i.id]: e.target.value })} aria-label="Qaytarılan miqdar" /> : "—"}</Td>}
+              {active && <Td>{left(i) > 0 ? (
+                <div className="flex items-center gap-1.5">
+                  <Input type="number" min="0" max={left(i)} step="0.001" className="w-20" value={ret[i.id] ?? ""} placeholder={String(left(i))}
+                    onChange={(e) => setRet({ ...ret, [i.id]: e.target.value })} aria-label="Qaytarılan miqdar" />
+                  <Button variant="outline" className="whitespace-nowrap px-2.5 py-1.5 text-xs" disabled={busy} onClick={() => returnOne(i)}>↩ Qaytar</Button>
+                </div>
+              ) : <span className="text-xs text-slate-400">qaytarılıb</span>}</Td>}
             </tr>
           ))}
         </tbody>
@@ -182,10 +199,10 @@ function SaleModal({ sale, onClose, onChanged }: { sale: Sale; onClose: () => vo
       {active && (
         <div className="mt-4 flex flex-wrap items-end gap-2">
           <div className="flex-1"><Field label="Səbəb"><Input maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></Field></div>
-          <Button variant="primary" disabled={busy || !Object.values(ret).some((v) => num(v) > 0)} onClick={doReturn}>Seçilənləri qaytar</Button>
+          <Button variant="outline" disabled={busy || !Object.values(ret).some((v) => num(v) > 0)} onClick={doReturn}>Yazılanları qaytar</Button>
         </div>
       )}
-      <p className="mt-3 text-xs text-slate-400">Qaytarma əvvəlcə bu satışın ödənilməmiş borcunu azaldır, qalanı kassadan pul kimi qaytarılır.</p>
+      <p className="mt-3 text-xs text-slate-400">Tək mal üçün sətirdəki “↩ Qaytar”, bütün çek üçün “↩ Bütün çeki qaytar”. Neçə ədəd qaytarılacağını yazmasanız, sətrin hamısı qaytarılır. Qaytarma əvvəlcə bu satışın ödənilməmiş borcunu azaldır, qalanı kassadan pul kimi qaytarılır.</p>
       {confirmDialog}
       {approval.dialog}
     </Modal>

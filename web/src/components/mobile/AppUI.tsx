@@ -5,7 +5,8 @@
  * the same Material icons, white cards with a grey border and 16 px corners, navy stat tiles, choice chips.
  */
 import Link from "next/link";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { cx } from "@/components/ui";
 
 const PHONE = "(max-width: 1023.98px)";
@@ -131,4 +132,48 @@ export function AppEmpty({ title, text }: { title: string; text?: string }) {
       {text && <p className="mt-1 text-sm text-[#45464f]">{text}</p>}
     </div>
   );
+}
+
+/** A page's buttons in the phone's top bar (the app's AppBar actions). */
+export function MobileActions({ children }: { children: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setSlot(document.getElementById("mobile-actions")), []);
+  return slot ? createPortal(children, slot) : null;
+}
+
+/** An AppBar icon button. */
+export function BarIcon({ icon, label, onClick, href }: { icon: string; label: string; onClick?: () => void; href?: string }) {
+  const cls = "flex rounded-full p-2 text-navy-800 active:bg-black/5";
+  return href
+    ? <Link href={href} aria-label={label} title={label} className={cls}><MI name={icon} /></Link>
+    : <button type="button" aria-label={label} title={label} onClick={onClick} className={cls}><MI name={icon} /></button>;
+}
+
+/** The app's FloatingActionButton.extended, on <body> so page animations cannot pin it mid-page. */
+export function Fab({ icon, label, onClick }: { icon: string; label: string; onClick: () => void }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  if (!ready) return null;
+  return createPortal(
+    <button type="button" onClick={onClick}
+      className="fixed bottom-6 right-4 z-30 flex h-14 items-center gap-3 rounded-2xl bg-[#DCE1FF] px-4 text-sm font-medium text-[#1b1b1f] shadow-lg lg:hidden">
+      <MI name={icon} /> {label}
+    </button>, document.body);
+}
+
+/** A list of choices from a FAB or a "⋮" (the app's bottom sheets). */
+export function ActionSheet({ title, items, onClose }: { title?: string; items: { icon: string; label: string; onClick: () => void; danger?: boolean }[]; onClose: () => void }) {
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end bg-black/40 lg:hidden" onClick={onClose}>
+      <div className="w-full rounded-t-[28px] bg-white px-2 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3" onClick={(e) => e.stopPropagation()}>
+        <div className="mx-auto mb-3 h-1 w-8 rounded-full bg-slate-300" />
+        {title && <p className="px-4 pb-2 text-base font-semibold text-[#1b1b1f]">{title}</p>}
+        {items.map((i) => (
+          <button key={i.label} type="button" onClick={() => { onClose(); i.onClick(); }}
+            className={cx("flex w-full items-center gap-4 rounded-xl px-4 py-3.5 text-left text-base active:bg-black/5", i.danger ? "text-rose-600" : "text-[#1b1b1f]")}>
+            <MI name={i.icon} style={{ color: i.danger ? undefined : C.navy }} /> {i.label}
+          </button>
+        ))}
+      </div>
+    </div>, document.body);
 }

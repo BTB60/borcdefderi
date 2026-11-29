@@ -15,6 +15,8 @@ import { formatDateTime, formatMoney } from "@/lib/format";
 import type { InventorySummary, Party, Product, ProductCategory, StockMovement } from "@/lib/types";
 import { UNIT_SUGGESTIONS, isWeighed, unitKind } from "@/lib/units";
 import { shortBranch, useBranchStock } from "@/lib/branchStock";
+import { useRouter } from "next/navigation";
+import { ActionSheet, AppCard, BarIcon, Fab, ListTile, MI, MobileActions, SearchField, StatTile, appMoney, useIsPhone } from "@/components/mobile/AppUI";
 
 const MOVE_LABEL: Record<StockMovement["kind"], string> = {
   RECEIPT: "Anbara giriş", ISSUE: "Anbardan çıxış", SALE: "Satış", SALE_RETURN: "Satış qaytarıldı", ADJUSTMENT: "Düzəliş", COUNT: "Sayım",
@@ -45,6 +47,9 @@ export default function InventoryPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [confirm, confirmDialog] = useConfirm();
   const manage = isOwner || can("INVENTORY");
+  const phone = useIsPhone();
+  const router = useRouter();
+  const [more, setMore] = useState(false);
 
   const searchQ = useDebounced(filter.q);
   const { categoryId, stock: stockFilter, active } = filter;
@@ -76,6 +81,87 @@ export default function InventoryPage() {
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Silinmədi");
     }
+  }
+
+  const modals = (
+    <>
+      {bulk && <BulkPriceModal categories={categories} suppliers={suppliers} onClose={() => setBulk(false)} onDone={(m) => { setBulk(false); setNotice(m); load(); }} />}
+      {editing && <ProductModal product={editing === "new" ? null : editing} categories={categories} suppliers={suppliers}
+        onCategory={(c) => setCategories((x) => [...x, c])} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); setNotice(m); load(); }} />}
+      {stockOf && <StockModal product={stockOf} onClose={() => setStockOf(null)} onSaved={(m) => { setStockOf(null); setNotice(m); load(); }} />}
+      {variantsOf && <VariantsModal product={variantsOf} manage={manage} onClose={() => setVariantsOf(null)} onChanged={load} />}
+      {historyOf && <HistoryModal product={historyOf} onClose={() => setHistoryOf(null)} />}
+      {labelsFor && <LabelModal product={labelsFor === "all" ? null : labelsFor} onClose={() => setLabelsFor(null)} />}
+      {priceList && <PriceListModal onClose={() => setPriceList(false)} onDone={(m) => { setPriceList(false); setNotice(m); load(); }} />}
+      {importing && <ImportModal onClose={() => setImporting(false)} onDone={(m) => { setImporting(false); setNotice(m); load(); }} />}
+      {confirmDialog}
+    </>
+  );
+
+  // phones: the mobile app's Anbar (inventory_screen.dart) — tiles, search, low-stock switch, product cards
+  if (phone) {
+    const low = filter.stock === "LOW";
+    return (
+      <>
+        <PageHeader title="Anbar" />
+        <MobileActions>
+          {manage && (
+            <button type="button" onClick={() => router.push("/anbar/sayim")} className="flex items-center gap-1.5 rounded-full px-2 py-2 text-sm text-navy-800 active:bg-black/5">
+              <MI name="fact_check" size={20} /> Sayım
+            </button>
+          )}
+          {manage && <BarIcon icon="local_shipping" label="Mal qəbulu" href="/anbar/qebul" />}
+          {manage && <BarIcon icon="more_vert" label="Daha" onClick={() => setMore(true)} />}
+        </MobileActions>
+        {notice && <div className="mb-2"><Alert kind="success">{notice}</Alert></div>}
+        {error && <div className="mb-2"><Alert>{error}</Alert></div>}
+        <div className="pb-24 pt-2">
+          <div className="grid grid-cols-2 gap-3">
+            <StatTile label="Anbar dəyəri (alış)" value={appMoney(summary?.costValue ?? 0)} hint={`${summary?.activeCount ?? 0} məhsul`} />
+            <StatTile label="Az qalan / bitən" value={`${summary?.lowStockCount ?? 0} / ${summary?.outOfStockCount ?? 0}`} />
+          </div>
+          <div className="mt-3"><SearchField value={filter.q} onChange={(v) => setFilter({ ...filter, q: v })} placeholder="Ad, kod və ya barkod" /></div>
+          <label className="mt-2 flex items-center justify-between py-2 text-base text-[#1b1b1f]">
+            Yalnız az qalanlar
+            <button type="button" role="switch" aria-checked={low} onClick={() => setFilter({ ...filter, stock: low ? "" : "LOW" })}
+              className={low ? "relative h-8 w-[52px] rounded-full bg-navy-800" : "relative h-8 w-[52px] rounded-full border-2 border-[#767680] bg-[#E2E2E9]"}>
+              <span className={low ? "absolute right-1 top-1 h-6 w-6 rounded-full bg-white" : "absolute left-1.5 top-1/2 h-4 w-4 -translate-y-1/2 rounded-full bg-[#767680]"} />
+            </button>
+          </label>
+          {!items ? <Spinner /> : items.length === 0 ? (
+            <p className="py-12 text-center font-semibold text-[#1b1b1f]">Məhsul tapılmadı</p>
+          ) : (
+            <div className="-mx-1">
+              {items.map((p) => (
+                <AppCard key={p.id}>
+                  <ListTile onClick={() => (manage ? setEditing(p) : setHistoryOf(p))}
+                    leading={<span className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#EEEEEE]"><MI name="inventory_2" style={{ color: "#9E9E9E" }} /></span>}
+                    title={<span className="font-semibold">{p.name}</span>}
+                    subtitle={`${p.code} · alış ${appMoney(p.purchasePrice)} · satış ${appMoney(p.salePrice)}`}
+                    trailing={
+                      <span className="text-right">
+                        <span className="block text-xs font-bold" style={{ color: p.outOfStock ? "#D32F2F" : p.lowStock ? "#F57C00" : "#1b1b1f" }}>{q(p.stockQty)} {p.unit}</span>
+                        {(p.lowStock || p.outOfStock) && <span className="block text-[11px]" style={{ color: p.outOfStock ? "#D32F2F" : "#F57C00" }}>{p.outOfStock ? "bitib" : "az qalıb"}</span>}
+                      </span>
+                    } />
+                </AppCard>
+              ))}
+            </div>
+          )}
+        </div>
+        {manage && <Fab icon="add" label="Məhsul" onClick={() => setEditing("new")} />}
+        {more && (
+          <ActionSheet onClose={() => setMore(false)} items={[
+            { icon: "receipt_long", label: "Sifariş siyahısı", onClick: () => router.push("/anbar/sifaris") },
+            { icon: "today", label: "Son istifadə tarixi", onClick: () => router.push("/anbar/srok") },
+            { icon: "schedule", label: "Yatmış mallar", onClick: () => router.push("/anbar/yatmis") },
+            { icon: "qr_code_scanner", label: "Barkodları çap et", onClick: () => setLabelsFor("all") },
+            { icon: "payments", label: "Qiymətləri dəyiş", onClick: () => setBulk(true) },
+          ]} />
+        )}
+        {modals}
+      </>
+    );
   }
 
   return (
@@ -164,16 +250,7 @@ export default function InventoryPage() {
           </Table>
         )}
       </Card>
-      {bulk && <BulkPriceModal categories={categories} suppliers={suppliers} onClose={() => setBulk(false)} onDone={(m) => { setBulk(false); setNotice(m); load(); }} />}
-      {editing && <ProductModal product={editing === "new" ? null : editing} categories={categories} suppliers={suppliers}
-        onCategory={(c) => setCategories((x) => [...x, c])} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); setNotice(m); load(); }} />}
-      {stockOf && <StockModal product={stockOf} onClose={() => setStockOf(null)} onSaved={(m) => { setStockOf(null); setNotice(m); load(); }} />}
-      {variantsOf && <VariantsModal product={variantsOf} manage={manage} onClose={() => setVariantsOf(null)} onChanged={load} />}
-      {historyOf && <HistoryModal product={historyOf} onClose={() => setHistoryOf(null)} />}
-      {labelsFor && <LabelModal product={labelsFor === "all" ? null : labelsFor} onClose={() => setLabelsFor(null)} />}
-      {priceList && <PriceListModal onClose={() => setPriceList(false)} onDone={(m) => { setPriceList(false); setNotice(m); load(); }} />}
-      {importing && <ImportModal onClose={() => setImporting(false)} onDone={(m) => { setImporting(false); setNotice(m); load(); }} />}
-      {confirmDialog}
+      {modals}
     </>
   );
 }

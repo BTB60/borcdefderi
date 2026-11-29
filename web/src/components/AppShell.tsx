@@ -426,6 +426,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               </button>
             )}
           </div>
+          {/* a page's own top-bar buttons on phones (MobileActions portals them here), like the app's AppBar actions */}
+          {!isSuperAdmin && <div id="mobile-actions" className="flex shrink-0 items-center gap-0.5 lg:hidden" />}
           <div className={cx("relative flex items-center gap-1", !isSuperAdmin && !phoneActions && "max-lg:hidden")}>
             {!isSuperAdmin && phoneActions && <span className="lg:hidden"><DaySummaryButton icon /></span>}
             <button

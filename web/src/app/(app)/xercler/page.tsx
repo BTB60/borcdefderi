@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Select, Spinner, StatCard, Table, Td, Th, useConfirm } from "@/components/ui";
+import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Select, Spinner, StatCard, Table, Td, Th, cx, useConfirm } from "@/components/ui";
 import { ApiError, API_URL, api, getToken, openProtected } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { METHOD_LABEL, formatDate, formatMoney, todayBaku } from "@/lib/format";
 import type { Budget, CashAccount, Expense, ExpenseCategory, ExpensePage, ExpenseSummary, PaymentMethod, RecurringExpense } from "@/lib/types";
+import { AppCard, AppEmpty, Fab, ListTile, MI, MobileActions, StatTile, appDate, appMoney, useIsPhone } from "@/components/mobile/AppUI";
 
 const METHODS: PaymentMethod[] = ["CASH", "CARD", "TRANSFER", "OTHER"];
 const FREQ_LABEL = { DAILY: "Gündəlik", WEEKLY: "Həftəlik", MONTHLY: "Aylıq", YEARLY: "İllik" } as const;
@@ -19,6 +20,8 @@ export default function ExpensesPage() {
   const [accounts, setAccounts] = useState<CashAccount[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const phone = useIsPhone();
+  const [month, setMonth] = useState(() => todayBaku().slice(0, 7));
 
   const loadMeta = useCallback(() => {
     api<ExpenseCategory[]>("/api/expense-categories").then(setCategories).catch((e) => setError(e instanceof ApiError ? e.message : "Kateqoriyalar yüklənmədi"));
@@ -28,6 +31,39 @@ export default function ExpensesPage() {
 
   if (!isOwner && !can("EXPENSES")) {
     return <Card><EmptyState title="Xərclər bölməsi üçün icazəniz yoxdur" text="Mağaza sahibindən “Xərclər və büdcə” icazəsi istəyin." /></Card>;
+  }
+
+  // phones: the mobile app's Xərclər (expenses_screen.dart) — month switcher, underlined tabs, the month's list
+  if (phone) {
+    const shift = (n: number) => {
+      const [y, m] = month.split("-").map(Number);
+      const d = new Date(y, m - 1 + n, 1);
+      setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+    };
+    return (
+      <>
+        <PageHeader title="Xərclər" />
+        <MobileActions>
+          <button type="button" aria-label="Əvvəlki ay" onClick={() => shift(-1)} className="flex rounded-full p-1.5 text-navy-800"><MI name="chevron_left" size={22} /></button>
+          <span className="px-1 text-sm tabular-nums text-[#1b1b1f]">{month.slice(5)}.{month.slice(0, 4)}</span>
+          <button type="button" aria-label="Növbəti ay" onClick={() => shift(1)} className="flex rounded-full p-1.5 text-navy-800"><MI name="chevron_right" size={22} /></button>
+        </MobileActions>
+        <div className="-mx-4 mb-2 flex border-b border-[#E2E2E9] bg-canvas" role="tablist">
+          {([["list", "Xərclər"], ["recurring", "Təkrarlanan"], ["budget", "Büdcə"]] as const).map(([k, l]) => (
+            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+              className={cx("relative flex-1 py-3 text-sm", tab === k ? "font-medium text-navy-800" : "text-[#45464f]")}>
+              {l}
+              {tab === k && <span className="absolute bottom-0 left-1/2 h-[3px] w-12 -translate-x-1/2 rounded-t bg-navy-800" />}
+            </button>
+          ))}
+        </div>
+        {notice && <div className="mb-2"><Alert kind="success">{notice}</Alert></div>}
+        {error && <div className="mb-2"><Alert>{error}</Alert></div>}
+        {tab === "list" && <MobileExpenses month={month} categories={categories} accounts={accounts} onNotice={setNotice} onCategory={loadMeta} />}
+        {tab === "recurring" && <RecurringList categories={categories} accounts={accounts} onNotice={setNotice} />}
+        {(tab === "budget" || tab === "analysis") && <BudgetList categories={categories} onNotice={setNotice} />}
+      </>
+    );
   }
 
   return (
@@ -45,6 +81,65 @@ export default function ExpensesPage() {
       {tab === "budget" && <BudgetList categories={categories} onNotice={setNotice} />}
       {tab === "analysis" && <Analysis />}
     </>
+  );
+}
+
+/** The app's month list: "Bu ayın xərci" tile, expense cards (tap to edit, bin to delete), "Xərc əlavə et". */
+function MobileExpenses({ month, categories, accounts, onNotice, onCategory }: { month: string; categories: ExpenseCategory[]; accounts: CashAccount[]; onNotice: (m: string) => void; onCategory: () => void }) {
+  const { mayChange } = useAuth();
+  const [data, setData] = useState<ExpensePage | null>(null);
+  const [editing, setEditing] = useState<Expense | "new" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
+  const load = useCallback(() => {
+    const [y, m] = month.split("-").map(Number);
+    const last = new Date(y, m, 0).getDate();
+    setData(null);
+    api<ExpensePage>(`/api/expenses?from=${month}-01&to=${month}-${String(last).padStart(2, "0")}&size=200`).then(setData)
+      .catch((e) => setError(e instanceof ApiError ? e.message : "Yüklənmədi"));
+  }, [month]);
+  useEffect(load, [load]);
+  async function remove(e: Expense) {
+    if (!(await confirm(<>“{e.title}” silinsin?</>, { danger: true, confirmLabel: "Sil" }))) return;
+    try {
+      await api(`/api/expenses/${e.id}`, { method: "DELETE" });
+      onNotice("Xərc silindi");
+      load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Silinmədi");
+    }
+  }
+  return (
+    <div className="pb-24">
+      {error && <Alert>{error}</Alert>}
+      {!data ? <Spinner /> : (
+        <>
+          <StatTile label="Bu ayın xərci" value={appMoney(data.sum)} hint={`${data.total} qeyd`} />
+          {data.items.length === 0 ? <AppEmpty title="Xərc yoxdur" text="“Xərc əlavə et” ilə başlayın." /> : (
+            <div className="-mx-1 mt-2">
+              {data.items.map((e) => (
+                <AppCard key={e.id}>
+                  <ListTile onClick={() => setEditing(e)} title={<span className="font-semibold">{e.title}</span>}
+                    subtitle={[appDate(e.expenseDate), e.categoryName, e.accountName, e.attachmentCount > 0 ? "📎" : null].filter(Boolean).join(" · ")}
+                    trailing={<>
+                      <span className="font-extrabold" style={{ color: "#D32F2F" }}>{appMoney(e.amount)}</span>
+                      {mayChange(e.createdBy) && (
+                        <span role="button" aria-label="Sil" onClick={(ev) => { ev.stopPropagation(); void remove(e); }} className="flex p-1"><MI name="delete" style={{ color: "#EF5350" }} /></span>
+                      )}
+                    </>} />
+                </AppCard>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      <Fab icon="add" label="Xərc əlavə et" onClick={() => setEditing("new")} />
+      {editing && (
+        <ExpenseModal expense={editing === "new" ? null : editing} categories={categories} accounts={accounts} onCategory={onCategory}
+          onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); onNotice(m); load(); }} />
+      )}
+      {confirmDialog}
+    </div>
   );
 }
 

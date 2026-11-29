@@ -988,8 +988,8 @@ class _DebtDetailScreenState extends State<DebtDetailScreen> {
           systemOverlayStyle: SystemUiOverlayStyle.light,
           leading: BackButton(onPressed: () => Navigator.of(context).pop(_changed)),
           titleSpacing: 0,
-          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(_debt.partyName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          title: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_debt.partyName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white)),
             Text(
               [if (hasPhone) _debt.partyPhone!, debtSectionTitles[_debt.debtType]!].join(' · '),
               style: const TextStyle(fontSize: 12, color: _headerMuted),
@@ -1692,8 +1692,8 @@ class _AddDebtScreenState extends State<AddDebtScreen> {
         systemOverlayStyle: SystemUiOverlayStyle.light,
         leading: const CloseButton(),
         titleSpacing: 0,
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Yeni borc', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+        title: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Yeni borc', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
           Text(debtSectionTitles[widget.debtType]!, style: const TextStyle(fontSize: 12, color: _headerMuted)),
         ]),
       ),

@@ -70,12 +70,15 @@ class _HomeShellState extends State<HomeShell> {
       // "Yeni versiya var — Yenilə" sits right above the tabs when a newer APK is out
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
         const UpdateBanner(),
-        NavigationBar(
-          selectedIndex: safeIndex,
-          onDestinationSelected: (i) => setState(() => _index = i),
-          destinations: [
-            for (final t in tabs) NavigationDestination(icon: Icon(t.icon), label: t.label),
-          ],
+        DecoratedBox(
+          decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFFE8ECF3)))),
+          child: NavigationBar(
+            selectedIndex: safeIndex,
+            onDestinationSelected: (i) => setState(() => _index = i),
+            destinations: [
+              for (final t in tabs) NavigationDestination(icon: Icon(t.icon), label: t.label),
+            ],
+          ),
         ),
       ]),
     );

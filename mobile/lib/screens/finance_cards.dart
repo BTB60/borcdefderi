@@ -360,7 +360,7 @@ class _DashboardListScreenState extends State<DashboardListScreen> {
             },
           ),
           ListTile(
-            leading: const Icon(Icons.post_add, color: navy),
+            leading: const LeadingIcon(Icons.post_add),
             title: const Text('Borc yaz'),
             subtitle: Text(sc.isCustomer ? 'Mövcud müştəriyə' : 'Mövcud şirkətə'),
             onTap: () {

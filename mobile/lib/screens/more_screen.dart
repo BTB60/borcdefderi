@@ -51,7 +51,7 @@ class MoreScreen extends StatelessWidget {
         if (me.isOwner)
         Card(
           child: ListTile(
-            leading: const Icon(Icons.workspace_premium_outlined, color: navy),
+            leading: const LeadingIcon(Icons.workspace_premium_outlined),
             title: const Text('Abunəlik'),
             subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(sub == null
@@ -73,7 +73,7 @@ class MoreScreen extends StatelessWidget {
         if (me.isOwner)
           Card(
           child: ListTile(
-            leading: const Icon(Icons.auto_awesome, color: navy),
+            leading: const LeadingIcon(Icons.auto_awesome),
             title: const Text('Köməkçi (AI)'),
             subtitle: const Text('Mağazanız haqqında adi dillə soruşun'),
             trailing: const Icon(Icons.chevron_right),
@@ -83,7 +83,7 @@ class MoreScreen extends StatelessWidget {
         if (me.isOwner && (!me.lockedModules.contains('POCKET') || me.lockedFor('POCKET')))
           Card(
             child: ListTile(
-              leading: const Icon(Icons.account_balance_wallet, color: navy),
+              leading: const LeadingIcon(Icons.account_balance_wallet),
               title: const Text('Cib pulu'),
               subtitle: const Text('Cibə qoyduğum və xərclədiyim pul, gün sonu qalıq'),
               trailing: me.lockedFor('POCKET') ? const Icon(Icons.lock_outline, color: gold) : const Icon(Icons.chevron_right),
@@ -94,7 +94,7 @@ class MoreScreen extends StatelessWidget {
         if (me.can('REPORTS') || me.lockedFor('REPORTS'))
           Card(
             child: ListTile(
-              leading: const Icon(Icons.insights_outlined, color: navy),
+              leading: const LeadingIcon(Icons.insights_outlined),
               title: const Text('Hesabat'),
               subtitle: const Text('Satış, mənfəət, ən çox satılan məhsullar'),
               trailing: me.lockedFor('REPORTS') ? const Icon(Icons.lock_outline, color: gold) : const Icon(Icons.chevron_right),
@@ -105,7 +105,7 @@ class MoreScreen extends StatelessWidget {
         if (me.can('SALES') || me.lockedFor('SALES'))
           Card(
             child: ListTile(
-              leading: const Icon(Icons.point_of_sale, color: navy),
+              leading: const LeadingIcon(Icons.point_of_sale),
               title: const Text('Satış'),
               subtitle: const Text('Yeni satış, çek, qaytarma, ləğv'),
               trailing: me.lockedFor('SALES') ? const Icon(Icons.lock_outline, color: gold) : const Icon(Icons.chevron_right),
@@ -116,7 +116,7 @@ class MoreScreen extends StatelessWidget {
         if (me.can('SALES') || me.jobTitle == 'COURIER')
           Card(
             child: ListTile(
-              leading: const Icon(Icons.local_shipping_outlined, color: navy),
+              leading: const LeadingIcon(Icons.local_shipping_outlined),
               title: Text(me.can('SALES') ? 'Çatdırılma' : 'Mənim çatdırılmalarım'),
               subtitle: const Text('Kuryerə ver, statusu izlə, müştəriyə link'),
               trailing: const Icon(Icons.chevron_right),
@@ -126,7 +126,7 @@ class MoreScreen extends StatelessWidget {
         if (me.can('INVENTORY') || me.can('SALES') || me.lockedFor('INVENTORY'))
           Card(
             child: ListTile(
-              leading: const Icon(Icons.inventory_2_outlined, color: navy),
+              leading: const LeadingIcon(Icons.inventory_2_outlined),
               title: const Text('Anbar'),
               subtitle: const Text('Məhsullar, qalıq, giriş / çıxış'),
               trailing: me.lockedFor('INVENTORY') ? const Icon(Icons.lock_outline, color: gold) : const Icon(Icons.chevron_right),
@@ -137,7 +137,7 @@ class MoreScreen extends StatelessWidget {
         if (me.can('CASH') || me.lockedFor('CASH'))
           Card(
             child: ListTile(
-              leading: const Icon(Icons.account_balance_wallet_outlined, color: navy),
+              leading: const LeadingIcon(Icons.account_balance_wallet_outlined),
               title: const Text('Kassa və bank'),
               subtitle: const Text('Balans, mədaxil, məxaric, köçürmə, gün sonu'),
               trailing: me.lockedFor('CASH') ? const Icon(Icons.lock_outline, color: gold) : const Icon(Icons.chevron_right),
@@ -148,7 +148,7 @@ class MoreScreen extends StatelessWidget {
         if (me.can('EXPENSES') || me.lockedFor('EXPENSES'))
           Card(
             child: ListTile(
-              leading: const Icon(Icons.receipt_long_outlined, color: navy),
+              leading: const LeadingIcon(Icons.receipt_long_outlined),
               title: const Text('Xərclər'),
               subtitle: const Text('Xərc, təkrarlanan xərc, büdcə'),
               trailing: me.lockedFor('EXPENSES') ? const Icon(Icons.lock_outline, color: gold) : const Icon(Icons.chevron_right),
@@ -159,7 +159,7 @@ class MoreScreen extends StatelessWidget {
         if (me.isOwner)
           Card(
             child: ListTile(
-              leading: const Icon(Icons.badge_outlined, color: navy),
+              leading: const LeadingIcon(Icons.badge_outlined),
               title: const Text('İşçilər'),
               subtitle: const Text('Əlavə et, icazələr, şifrə sıfırlama'),
               trailing: me.lockedFor('EMPLOYEES') ? const Icon(Icons.lock_outline, color: gold) : const Icon(Icons.chevron_right),
@@ -169,7 +169,7 @@ class MoreScreen extends StatelessWidget {
         if (me.can('CUSTOMER_DEBTS'))
           Card(
             child: ListTile(
-              leading: const Icon(Icons.notifications_active_outlined, color: navy),
+              leading: const LeadingIcon(Icons.notifications_active_outlined),
               title: const Text('Borc xatırlatmaları'),
               subtitle: const Text('Kimə xatırlatmaq lazımdır — bir toxunuşla WhatsApp / SMS'),
               trailing: const Icon(Icons.chevron_right),
@@ -179,7 +179,7 @@ class MoreScreen extends StatelessWidget {
         if (me.can('CUSTOMER_DEBTS'))
           Card(
             child: ListTile(
-              leading: const Icon(Icons.people_alt_outlined, color: navy),
+              leading: const LeadingIcon(Icons.people_alt_outlined),
               title: const Text('Müştərilər'),
               subtitle: const Text('Əlavə et, redaktə et, axtar'),
               trailing: const Icon(Icons.chevron_right),
@@ -190,7 +190,7 @@ class MoreScreen extends StatelessWidget {
         if (me.can('COMPANY_RECEIVABLES') || me.can('COMPANY_PAYABLES'))
           Card(
             child: ListTile(
-              leading: const Icon(Icons.business_outlined, color: navy),
+              leading: const LeadingIcon(Icons.business_outlined),
               title: const Text('Tədarükçülər'),
               subtitle: const Text('Əlavə et, redaktə et, axtar'),
               trailing: const Icon(Icons.chevron_right),
@@ -201,7 +201,7 @@ class MoreScreen extends StatelessWidget {
         if (!me.isSuperAdmin && !me.isSupportAdmin)
           Card(
             child: ListTile(
-              leading: const Icon(Icons.schedule, color: navy),
+              leading: const LeadingIcon(Icons.schedule),
               title: const Text('Davamiyyət'),
               subtitle: Text(me.isOwner ? 'Kim neçədə gəlib-gedib, gecikmələr, iş saatı' : 'Gəldim / Getdim'),
               trailing: const Icon(Icons.chevron_right),
@@ -210,7 +210,7 @@ class MoreScreen extends StatelessWidget {
           ),
         Card(
           child: ListTile(
-            leading: const Icon(Icons.notifications_none, color: navy),
+            leading: const LeadingIcon(Icons.notifications_none),
             title: const Text('Bildirişlər'),
             trailing: const UnreadNotificationsBadge(),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => NotificationsScreen(session: session))),
@@ -218,7 +218,7 @@ class MoreScreen extends StatelessWidget {
         ),
         Card(
           child: ListTile(
-            leading: const Icon(Icons.support_agent, color: navy),
+            leading: const LeadingIcon(Icons.support_agent),
             title: const Text('Əlaqə'),
             subtitle: const Text('Dəstək: WhatsApp, zəng'),
             trailing: const Icon(Icons.chevron_right),

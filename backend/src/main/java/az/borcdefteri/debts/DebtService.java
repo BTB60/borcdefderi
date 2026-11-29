@@ -535,6 +535,8 @@ public class DebtService {
                 case "PARTIAL" -> f.clause("d.status = 'PARTIAL'", null, null);
                 case "PAID" -> f.clause("d.status = 'PAID'", null, null);
                 case "UNPAID" -> f.clause("d.status <> 'PAID'", null, null);
+                // past its "son ödəmə" date and still not paid off
+                case "OVERDUE" -> f.clause("d.remaining_amount > 0 AND d.due_date < :today", "today", tenant.today());
                 default -> throw ApiException.badRequest("INVALID_STATUS", "Status filtri yanlışdır");
             }
         }

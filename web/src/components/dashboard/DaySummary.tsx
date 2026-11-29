@@ -1,5 +1,6 @@
 "use client";
 
+import { MI } from "@/components/mobile/AppUI";
 import { useState } from "react";
 import { Alert, Button, Input, Modal, Spinner } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
@@ -39,7 +40,8 @@ export function daySummaryText(s: Summary): string {
 }
 
 /** "Gün sonu hesabatı" button + window with the day's numbers and a WhatsApp / copy button. */
-export function DaySummaryButton() {
+/** `icon`: the phone's top-bar button (the app's summarize icon) instead of the text button. */
+export function DaySummaryButton({ icon = false }: { icon?: boolean } = {}) {
   const { me } = useAuth();
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState(todayBaku());
@@ -58,7 +60,9 @@ export function DaySummaryButton() {
 
   return (
     <>
-      <Button variant="outline" onClick={() => { setOpen(true); load(date); }}>Gün sonu hesabatı</Button>
+      {icon
+        ? <button type="button" aria-label="Gün sonu hesabatı" title="Gün sonu hesabatı" onClick={() => { setOpen(true); load(date); }} className="flex rounded-full p-2 text-navy-800 hover:bg-slate-200/60"><MI name="summarize" /></button>
+        : <Button variant="outline" onClick={() => { setOpen(true); load(date); }}>Gün sonu hesabatı</Button>}
       {open && (
         <Modal open title="Gün sonu hesabatı" onClose={() => setOpen(false)}
           footer={<>

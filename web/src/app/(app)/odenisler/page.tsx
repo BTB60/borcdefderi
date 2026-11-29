@@ -8,6 +8,8 @@ import { useAuth } from "@/lib/auth";
 import { DEBT_TYPE_LABEL, METHOD_LABEL, METHOD_TONE, formatDateTime, formatMoney, todayBaku } from "@/lib/format";
 import type { Payment, PaymentMethod } from "@/lib/types";
 import { PaymentCancelModal, PaymentEditModal } from "@/components/payments/PaymentEditModals";
+import { useIsPhone } from "@/components/mobile/AppUI";
+import { MobilePayments } from "@/components/mobile/MobilePayments";
 
 const METHODS: PaymentMethod[] = ["CASH", "CARD", "TRANSFER", "OTHER"];
 
@@ -21,6 +23,7 @@ export default function PaymentsPage() {
   const [items, setItems] = useState<Payment[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);
+  const phone = useIsPhone();
 
   useEffect(() => {
     const qs = new URLSearchParams({ limit: "500", includeVoided: "true" });
@@ -69,6 +72,32 @@ export default function PaymentsPage() {
     } finally {
       setExporting(null);
     }
+  }
+
+  const modals = (
+    <>
+      {action?.kind === "edit" && (
+        <PaymentEditModal payment={action.payment} onClose={() => setAction(null)} onSaved={() => changed("Ödəniş düzəldildi")} />
+      )}
+      {action?.kind === "cancel" && (
+        <PaymentCancelModal payment={action.payment} onClose={() => setAction(null)} onSaved={() => changed("Ödəniş ləğv edildi")} />
+      )}
+    </>
+  );
+
+  // phones: the mobile app's payment list (search, method chips, cards)
+  if (phone) {
+    return (
+      <>
+        <PageHeader title="Ödənişlər" />
+        {notice && <div className="mb-2"><Alert kind="success">{notice}</Alert></div>}
+        {error && <div className="mb-2"><Alert>{error}</Alert></div>}
+        <MobilePayments items={items} method={applied.method}
+          onMethod={(m) => { const next = { ...filters, method: m }; setFilters(next); setApplied(next); }}
+          onEdit={(p) => setAction({ kind: "edit", payment: p })} onCancel={(p) => setAction({ kind: "cancel", payment: p })} />
+        {modals}
+      </>
+    );
   }
 
   return (
@@ -169,12 +198,7 @@ export default function PaymentsPage() {
           </Table>
         )}
       </Card>
-      {action?.kind === "edit" && (
-        <PaymentEditModal payment={action.payment} onClose={() => setAction(null)} onSaved={() => changed("Ödəniş düzəldildi")} />
-      )}
-      {action?.kind === "cancel" && (
-        <PaymentCancelModal payment={action.payment} onClose={() => setAction(null)} onSaved={() => changed("Ödəniş ləğv edildi")} />
-      )}
+      {modals}
     </>
   );
 }

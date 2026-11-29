@@ -11,6 +11,9 @@ import { useReturnApproval } from "@/components/sales/ApprovalPin";
 import { ApiError, api, openProtected } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
 import { setMobileTitle } from "@/lib/mobileTitle";
+import { useRouter, useSearchParams } from "next/navigation";
+import { createPortal } from "react-dom";
+import { AppCard, ListTile, MI, StatTile, appDateTime, appMoney, useIsPhone } from "@/components/mobile/AppUI";
 import { formatDate, formatDateTime, formatMoney, todayBaku } from "@/lib/format";
 import type { Sale, SalePage } from "@/lib/types";
 
@@ -24,11 +27,13 @@ export default function SalesPage() {
   const [kiosk, setKiosk] = useState(false);
   const [dayEnd, setDayEnd] = useState(false);
   useEffect(() => setKiosk(!!window.hesabDesktop), []);
-  // phones: "Satış" in the top bar, like the mobile app
+  const phone = useIsPhone();
+  const newSale = useSearchParams().get("yeni") === "1";
+  // phones: the app's titles — "Satış" on the list, "Yeni satış" on the till
   useEffect(() => {
-    setMobileTitle("Satış");
+    setMobileTitle(phone && newSale ? "Yeni satış" : "Satış");
     return () => setMobileTitle(null);
-  }, []);
+  }, [phone, newSale]);
   if (kiosk) {
     return (
       <div className="flex h-full flex-col gap-3">
@@ -54,6 +59,9 @@ export default function SalesPage() {
       </div>
     );
   }
+  if (phone && !kiosk) {
+    return newSale ? <><ShiftBar /><PosTerminal /></> : <MobileSales />;
+  }
   return (
     <>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -69,6 +77,54 @@ export default function SalesPage() {
       </div>
       {tab === "new" ? <><ShiftBar /><PosTerminal /></> : tab === "list" ? <SalesList /> : <ShiftList />}
     </>
+  );
+}
+
+/** The mobile app's "Satış" (sales_screen.dart): this month's net sales, the sales as cards, "Yeni satış". */
+function MobileSales() {
+  const router = useRouter();
+  const [data, setData] = useState<SalePage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<Sale | null>(null);
+  const load = useCallback(() => {
+    const t = todayBaku();
+    api<SalePage>(`/api/sales?from=${t.slice(0, 8)}01&size=100`).then(setData).catch((e) => setError(e instanceof ApiError ? e.message : "Yüklənmədi"));
+  }, []);
+  useEffect(load, [load]);
+  const canReturn = (s: Sale) => s.status === "COMPLETED" && s.returnedAmount < s.total;
+  return (
+    <div className="pb-24 pt-2">
+      {error && <Alert>{error}</Alert>}
+      {!data ? <Spinner /> : (
+        <>
+          <StatTile label="Bu ayın satışları (xalis)" value={appMoney(data.sum)} hint={`${data.total} satış`} />
+          <div className="-mx-1 mt-2">
+            {data.items.length === 0 && <p className="py-10 text-center font-semibold text-[#1b1b1f]">Bu ay satış yoxdur</p>}
+            {data.items.map((s) => (
+              <AppCard key={s.id}>
+                <ListTile onClick={() => setOpen(s)}
+                  title={<span className="font-semibold">{s.number}{s.customerName ? ` · ${s.customerName}` : ""}</span>}
+                  subtitle={[appDateTime(s.createdAt), s.creditAmount > 0 ? `borca ${appMoney(s.creditAmount)}` : null,
+                    s.status === "CANCELLED" ? "LƏĞV" : null, s.returnedAmount > 0 && s.status !== "CANCELLED" ? `qaytarılıb ${appMoney(s.returnedAmount)}` : null]
+                    .filter(Boolean).join(" · ")}
+                  trailing={<>
+                    <span className={s.status === "CANCELLED" ? "text-sm font-extrabold text-[#1b1b1f] line-through" : "text-sm font-extrabold text-[#1b1b1f]"}>{appMoney(s.total)}</span>
+                    {canReturn(s) && <MI name="assignment_return" style={{ color: "#EA580C" }} />}
+                  </>} />
+              </AppCard>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-[#757575]">Çeki açmaq, çap etmək və ya mal qaytarmaq üçün satışa toxunun.</p>
+        </>
+      )}
+      {/* the app's FloatingActionButton; on <body>, since the page's entry animation would pin it mid-page */}
+      {typeof document !== "undefined" && createPortal(
+        <button type="button" onClick={() => router.push("/satis?yeni=1")}
+          className="fixed bottom-6 right-4 z-30 flex h-14 items-center gap-3 rounded-2xl bg-[#DCE1FF] px-4 text-sm font-medium text-[#1b1b1f] shadow-lg lg:hidden">
+          <MI name="add_shopping_cart" /> Yeni satış
+        </button>, document.body)}
+      {open && <SaleModal sale={open} onClose={() => setOpen(null)} onChanged={(next) => { setOpen(next); load(); }} />}
+    </div>
   );
 }
 

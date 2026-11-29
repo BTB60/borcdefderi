@@ -21,6 +21,8 @@ import { OrderAlerts } from "./OrderAlerts";
 import { loadPrintDesign } from "@/lib/printDesign";
 import { useMobileTitle } from "@/lib/mobileTitle";
 import { MobileTabBar, activeTab, useMobileTabs, DAHA_TAB } from "./MobileNav";
+import { MI } from "./mobile/AppUI";
+import { DaySummaryButton } from "./dashboard/DaySummary";
 
 const SETTINGS_ICON = "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.3l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2.2-1.3L14.3 3h-4l-.4 2.5a7.6 7.6 0 0 0-2.2 1.3l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.6l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2.2 1.3l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.2-1.3l2.4 1 2-3.4-2-1.6c.1-.4.1-.9.1-1.3Z";
 
@@ -290,9 +292,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pageTitle = useMobileTitle();
   const tab = activeTab(tabs, pathname);
   // a tab's own page shows no back arrow (the three Borclar lists are all its own); pages opened further in do
-  const atTabRoot = tab === DAHA_TAB
-    ? pathname === "/daha"
-    : pathname === tab.match || (tab.match === "/borclar" && pathname.split("/").length === 3);
+  const atTabRoot = pathname === (tab === DAHA_TAB ? "/daha" : tab.match);
+  // like the app: only the Panel's top bar carries the day summary and the bell
+  const phoneActions = pathname === "/dashboard";
   const fallbackTitle = pathname === "/daha" ? "Daha"
     : [...items].filter((i) => pathname === i.href || pathname.startsWith(i.href + "/")).sort((a, b) => b.href.length - a.href.length)[0]?.label ?? "HesabPro";
   function goBack() {
@@ -413,24 +415,26 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={2}><path d="M4 7h16M4 12h16M4 17h16" /></svg>
               </button>
             ) : !atTabRoot && (
-              <button onClick={goBack} className="-ml-2 rounded-full p-2 text-navy-800 hover:bg-slate-200/60 lg:hidden" aria-label="Geri">
-                <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5m6-6-6 6 6 6" /></svg>
+              <button onClick={goBack} className="-ml-2 flex rounded-full p-2 text-navy-800 hover:bg-slate-200/60 lg:hidden" aria-label="Geri">
+                <MI name="arrow_back" />
               </button>
             )}
-            {!isSuperAdmin && <h1 className="truncate py-1.5 text-[22px] font-medium leading-tight text-navy-800 lg:hidden">{pageTitle ?? fallbackTitle}</h1>}
+            {!isSuperAdmin && <h1 className="truncate py-2 text-[22px] font-normal leading-tight text-navy-800 lg:hidden">{pageTitle ?? fallbackTitle}</h1>}
             {!isSuperAdmin && subscription && !subscription.active && (
               <button onClick={() => router.push("/abunelik")} className="hidden rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700 ring-1 ring-amber-600/20 sm:block">
                 Abunəliyi aktivləşdirin →
               </button>
             )}
           </div>
-          <div className="relative">
+          <div className={cx("relative flex items-center gap-1", !isSuperAdmin && !phoneActions && "max-lg:hidden")}>
+            {!isSuperAdmin && phoneActions && <span className="lg:hidden"><DaySummaryButton icon /></span>}
             <button
               onClick={() => setShowNotes((v) => !v)}
               className="relative rounded-xl p-2 text-navy-800 transition hover:bg-slate-100"
               aria-label="Bildirişlər"
             >
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M6 8a6 6 0 1 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9Zm4.3 12a1.8 1.8 0 0 0 3.4 0" /></svg>
+              <svg viewBox="0 0 24 24" className="h-5 w-5 max-lg:hidden" fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M6 8a6 6 0 1 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9Zm4.3 12a1.8 1.8 0 0 0 3.4 0" /></svg>
+              <span className="flex lg:hidden"><MI name="notifications" /></span>
               {notes.length > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-gold-500 ring-2 ring-white" />}
             </button>
             {showNotes && (
@@ -453,8 +457,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className={cx("mx-auto max-w-7xl px-4 pt-2 sm:px-8 lg:py-8", isSuperAdmin ? "pb-6" : "pb-28 lg:pb-8")}>{!isSuperAdmin && <AnnouncementBanner />}{children}</main>
-        {!isSuperAdmin && <MobileTabBar tabs={tabs} />}
+        <main className={cx("mx-auto max-w-7xl px-4 pt-2 sm:px-8 lg:py-8", !isSuperAdmin && atTabRoot ? "pb-28 lg:pb-8" : "pb-6")}>{!isSuperAdmin && <AnnouncementBanner />}{children}</main>
+        {/* like the app: a page opened from a tab or from "Daha" covers the tabs */}
+        {!isSuperAdmin && atTabRoot && <MobileTabBar tabs={tabs} />}
         {/* online orders: sound + card for whoever takes them (owner, SALES) */}
         {me?.storeId && !isSuperAdmin && (isOwner || can("SALES")) && <OrderAlerts storeId={me.storeId} onNotes={setNotes} />}
       </div>

@@ -19,12 +19,14 @@ import { Countdown } from "./Countdown";
 import { Avatar } from "./Avatar";
 import { OrderAlerts } from "./OrderAlerts";
 import { loadPrintDesign } from "@/lib/printDesign";
+import { useMobileTitle } from "@/lib/mobileTitle";
+import { MobileTabBar, activeTab, useMobileTabs, DAHA_TAB } from "./MobileNav";
 
 const SETTINGS_ICON = "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.3l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2.2-1.3L14.3 3h-4l-.4 2.5a7.6 7.6 0 0 0-2.2 1.3l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.6l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2.2 1.3l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.2-1.3l2.4 1 2-3.4-2-1.6c.1-.4.1-.9.1-1.3Z";
 
 const DOWNLOAD_ICON = "M12 3v12m0 0-4-4m4 4 4-4M5 21h14";
 
-type NavItem = { href: string; label: string; icon: string; permission?: Permission; anyOf?: Permission[]; ownerOnly?: boolean; module?: string; jobTitle?: string };
+export type NavItem = { href: string; label: string; icon: string; permission?: Permission; anyOf?: Permission[]; ownerOnly?: boolean; module?: string; jobTitle?: string };
 const DEBT_PERMISSIONS: Permission[] = ["CUSTOMER_DEBTS", "COMPANY_RECEIVABLES", "COMPANY_PAYABLES"];
 
 const STORE_NAV: NavItem[] = [
@@ -66,7 +68,24 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/profil", label: "Parametrlər", icon: SETTINGS_ICON },
 ];
 
-function Icon({ d, className }: { d: string; className?: string }) {
+export function useStoreNav() {
+  const { me, can, isLocked, isOwner } = useAuth();
+  const items = STORE_NAV.filter((i) => {
+    if (i.jobTitle && me?.jobTitle === i.jobTitle) return true;
+    if (i.module && isLocked(i.module)) return isOwner;
+    if (i.ownerOnly) return isOwner;
+    if (i.permission) return can(i.permission) || (isOwner && isLocked(i.permission));
+    if (i.anyOf) return i.anyOf.some(can) || (isOwner && i.anyOf.every((p) => isLocked(p)));
+    return true;
+  });
+  // a section the package does not include: the owner sees it with a lock that leads to the packages
+  const sectionLocked = (i: NavItem) =>
+    (!!i.module && isLocked(i.module)) || (!!i.permission && isLocked(i.permission)) || (!!i.anyOf && i.anyOf.every((p) => isLocked(p)));
+  const lockedHref = (i: NavItem) => (isOwner && sectionLocked(i) ? "/abunelik" : i.href);
+  return { items, sectionLocked, lockedHref };
+}
+
+export function Icon({ d, className }: { d: string; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className={cx("h-5 w-5 shrink-0", className)} aria-hidden="true">
       <path d={d} />
@@ -224,7 +243,7 @@ function KioskHeader({ store, name, role, onSignOut }: { store: string; name: st
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { me, can, isLocked, isOwner, isPlatformAdmin: isSuperAdmin, isSupportAdmin, signOut } = useAuth();
+  const { me, can, isOwner, isPlatformAdmin: isSuperAdmin, isSupportAdmin, signOut } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -262,20 +281,24 @@ export function AppShell({ children }: { children: ReactNode }) {
     api<Notification[]>("/api/notifications").then(setNotes).catch(() => setNotes([]));
   }, [me, isSuperAdmin, pathname]);
 
-  const items = isSuperAdmin
-    ? ADMIN_NAV
-    : STORE_NAV.filter((i) => {
-        if (i.jobTitle && me?.jobTitle === i.jobTitle) return true;
-        if (i.module && isLocked(i.module)) return isOwner;
-        if (i.ownerOnly) return isOwner;
-        if (i.permission) return can(i.permission) || (isOwner && isLocked(i.permission));
-        if (i.anyOf) return i.anyOf.some(can) || (isOwner && i.anyOf.every((p) => isLocked(p)));
-        return true;
-      });
-  // a section the package does not include: the owner sees it with a lock that leads to the packages
-  const sectionLocked = (i: NavItem) =>
-    (!!i.module && isLocked(i.module)) || (!!i.permission && isLocked(i.permission)) || (!!i.anyOf && i.anyOf.every((p) => isLocked(p)));
-  const lockedHref = (i: NavItem) => (isOwner && sectionLocked(i) ? "/abunelik" : i.href);
+  const storeNav = useStoreNav();
+  const items = isSuperAdmin ? ADMIN_NAV : storeNav.items;
+  const { sectionLocked, lockedHref } = storeNav;
+
+  // phones: the mobile app's look — bottom tabs, a top bar with the page title, "Daha" for the rest
+  const tabs = useMobileTabs();
+  const pageTitle = useMobileTitle();
+  const tab = activeTab(tabs, pathname);
+  // a tab's own page shows no back arrow (the three Borclar lists are all its own); pages opened further in do
+  const atTabRoot = tab === DAHA_TAB
+    ? pathname === "/daha"
+    : pathname === tab.match || (tab.match === "/borclar" && pathname.split("/").length === 3);
+  const fallbackTitle = pathname === "/daha" ? "Daha"
+    : [...items].filter((i) => pathname === i.href || pathname.startsWith(i.href + "/")).sort((a, b) => b.href.length - a.href.length)[0]?.label ?? "HesabPro";
+  function goBack() {
+    if (window.history.length > 1) router.back();
+    else router.push("/daha");
+  }
 
   // an employee without "Hesabatlar" lands on the first section their job opens (e.g. Anbar for an anbardar)
   useEffect(() => {
@@ -306,7 +329,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className="app-shell min-h-screen bg-canvas">
       {open && <div className="fixed inset-0 z-30 bg-navy-900/40 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)} />}
 
       <aside
@@ -379,17 +402,24 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="lg:pl-72">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-slate-200/70 bg-white/80 px-4 py-3 backdrop-blur-md sm:px-8">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setOpen(true)}
-              className="rounded-lg p-2 text-navy-800 hover:bg-slate-100 lg:hidden"
-              aria-label="Menyunu aç"
-            >
-              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={2}><path d="M4 7h16M4 12h16M4 17h16" /></svg>
-            </button>
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 bg-canvas/95 px-4 py-2 backdrop-blur-md lg:gap-4 lg:border-b lg:border-slate-200/70 lg:bg-white/80 lg:px-8 lg:py-3">
+          <div className="flex min-w-0 items-center gap-2 lg:gap-3">
+            {isSuperAdmin ? (
+              <button
+                onClick={() => setOpen(true)}
+                className="rounded-lg p-2 text-navy-800 hover:bg-slate-100 lg:hidden"
+                aria-label="Menyunu aç"
+              >
+                <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={2}><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+              </button>
+            ) : !atTabRoot && (
+              <button onClick={goBack} className="-ml-2 rounded-full p-2 text-navy-800 hover:bg-slate-200/60 lg:hidden" aria-label="Geri">
+                <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5m6-6-6 6 6 6" /></svg>
+              </button>
+            )}
+            {!isSuperAdmin && <h1 className="truncate py-1.5 text-[22px] font-medium leading-tight text-navy-800 lg:hidden">{pageTitle ?? fallbackTitle}</h1>}
             {!isSuperAdmin && subscription && !subscription.active && (
-              <button onClick={() => router.push("/abunelik")} className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700 ring-1 ring-amber-600/20">
+              <button onClick={() => router.push("/abunelik")} className="hidden rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700 ring-1 ring-amber-600/20 sm:block">
                 Abunəliyi aktivləşdirin →
               </button>
             )}
@@ -423,7 +453,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-8 sm:py-8">{!isSuperAdmin && <AnnouncementBanner />}{children}</main>
+        <main className={cx("mx-auto max-w-7xl px-4 pt-2 sm:px-8 lg:py-8", isSuperAdmin ? "pb-6" : "pb-28 lg:pb-8")}>{!isSuperAdmin && <AnnouncementBanner />}{children}</main>
+        {!isSuperAdmin && <MobileTabBar tabs={tabs} />}
         {/* online orders: sound + card for whoever takes them (owner, SALES) */}
         {me?.storeId && !isSuperAdmin && (isOwner || can("SALES")) && <OrderAlerts storeId={me.storeId} onNotes={setNotes} />}
       </div>

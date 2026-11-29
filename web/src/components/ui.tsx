@@ -1,6 +1,7 @@
 "use client";
 
 import { createPortal } from "react-dom";
+import { setMobileTitle } from "@/lib/mobileTitle";
 import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 
 export function cx(...parts: Array<string | false | null | undefined>) {
@@ -8,11 +9,16 @@ export function cx(...parts: Array<string | false | null | undefined>) {
 }
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
+  // on phones the title sits in the top bar, like the mobile app's AppBar
+  useEffect(() => {
+    setMobileTitle(title);
+    return () => setMobileTitle(null);
+  }, [title]);
   return (
-    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between lg:mb-6 lg:gap-4">
       <div>
-        <h1 className="font-serif text-2xl font-semibold text-navy-800 sm:text-3xl">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+        <h1 className="hidden font-serif text-2xl font-semibold text-navy-800 sm:text-3xl lg:block">{title}</h1>
+        {subtitle && <p className="text-sm text-slate-500 lg:mt-1">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>

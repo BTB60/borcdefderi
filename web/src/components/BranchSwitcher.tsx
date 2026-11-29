@@ -13,13 +13,28 @@ export async function switchBranch(id: string) {
   window.location.assign("/dashboard");
 }
 
-/** Under the store name in the sidebar: the branch list for the owner (shown once there are two or more). */
-export function BranchSwitcher() {
+/**
+ * Under the store name in the sidebar: the branch list for the owner (shown once there are two or more).
+ * `card`: the white card on the phone's "Daha" page.
+ */
+export function BranchSwitcher({ card = false }: { card?: boolean }) {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [busy, setBusy] = useState(false);
   useEffect(() => { api<Branch[]>("/api/branches").then(setBranches).catch(() => undefined); }, []);
   if (branches.length < 2) return null;
   const current = branches.find((b) => b.current);
+  if (card) {
+    return (
+      <label className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white px-4 py-3.5">
+        <span className="text-base text-navy-900">Filial</span>
+        <select value={current?.id ?? ""} disabled={busy}
+          onChange={(e) => { setBusy(true); void switchBranch(e.target.value).catch(() => setBusy(false)); }}
+          className="ml-auto min-w-0 max-w-[60%] truncate rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-navy-800 outline-none focus:border-gold-500">
+          {branches.map((b) => <option key={b.id} value={b.id}>{b.main ? "🏠 " : "📍 "}{b.name}</option>)}
+        </select>
+      </label>
+    );
+  }
   return (
     <label className="mt-1.5 block">
       <span className="sr-only">Filial</span>

@@ -77,7 +77,7 @@ class FinanceCardsState extends State<FinanceCards> {
         final closed = _Fig.of(o['closedDebts']);
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _BigCard(
-            colors: const [Color(0xFF7C3AED), Color(0xFF5B21B6)],
+            colors: const [Color(0xFF172B4D), Color(0xFF0D1A31)],
             icon: Icons.account_balance_wallet_outlined,
             label: 'Toplam borc',
             value: formatMoney(active.sum),

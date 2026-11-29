@@ -63,7 +63,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.session.me?.storeName ?? 'Panel'),
+        titleSpacing: 20,
+        title: Row(children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(color: navy, borderRadius: BorderRadius.circular(13)),
+            alignment: Alignment.center,
+            child: const Icon(Icons.account_balance_wallet_rounded, color: gold, size: 20),
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(widget.session.me?.storeName ?? 'HesabPro', maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: navy)),
+              Text('İdarəetmə paneli', style: TextStyle(fontSize: 11, color: Colors.blueGrey.shade500)),
+            ]),
+          ),
+        ]),
         actions: [
           IconButton(
             tooltip: 'Gün sonu hesabatı',
@@ -72,9 +89,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           IconButton(
             tooltip: 'Bildirişlər',
-            icon: const Icon(Icons.notifications_none),
+            icon: const Icon(Icons.notifications_none_rounded),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => NotificationsScreen(session: widget.session))),
           ),
+          const SizedBox(width: 6),
         ],
       ),
       body: RefreshIndicator(
@@ -89,8 +107,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
             final s = DashboardSummary.fromJson(snap.data!['summary'] as Map<String, dynamic>);
             final recent = (snap.data!['recentTransactions'] as List).map((e) => Payment.fromJson(e as Map<String, dynamic>)).toList();
             return ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
               children: [
+                _WelcomeHeader(name: widget.session.me?.fullName ?? ''),
                 AdStoriesBar(session: widget.session),
                 AnnouncementBanner(session: widget.session),
                 _QuickActions(session: widget.session),
@@ -98,7 +117,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 if (widget.session.me?.isOwner ?? false) PocketCard(key: _pocket, session: widget.session),
                 FinanceCards(key: _cards, session: widget.session),
                 const SizedBox(height: 22),
-                const Text('Alınan ödənişlər', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                const _SectionHeading(title: 'Alınan ödənişlər', subtitle: 'Maliyyə xülasəsi'),
                 const SizedBox(height: 8),
                 Row(children: [
                   Expanded(child: StatTile(label: 'Bu gün', value: formatMoney(s.todayTotal))),
@@ -114,7 +133,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   Expanded(child: _MiniCard(label: 'Köçürmə/digər', value: formatMoney(s.otherReceived))),
                 ]),
                 const SizedBox(height: 24),
-                const Text('Son əməliyyatlar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                const _SectionHeading(title: 'Son əməliyyatlar', subtitle: 'Ən son daxil olan ödənişlər'),
                 const SizedBox(height: 8),
                 if (recent.isEmpty)
                   const EmptyState(title: 'Hələ ödəniş yoxdur')
@@ -158,6 +177,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 }
 
+class _WelcomeHeader extends StatelessWidget {
+  const _WelcomeHeader({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final hour = DateTime.now().hour;
+    final greeting = hour < 12 ? 'Sabahınız xeyir' : hour < 18 ? 'Gününüz xoş keçsin' : 'Axşamınız xeyir';
+    final firstName = name.trim().split(RegExp(r'\s+')).first;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 10, 2, 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(greeting, style: TextStyle(color: Colors.blueGrey.shade500, fontSize: 13, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 3),
+        Text(firstName.isEmpty ? 'Xoş gəlmisiniz' : firstName,
+            style: const TextStyle(color: navy, fontSize: 25, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+        const SizedBox(height: 4),
+        Text(formatDate(DateTime.now()), style: TextStyle(color: Colors.blueGrey.shade400, fontSize: 12)),
+      ]),
+    );
+  }
+}
+
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading({required this.title, required this.subtitle});
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: navy)),
+        const SizedBox(height: 2),
+        Text(subtitle, style: TextStyle(fontSize: 12, color: Colors.blueGrey.shade500)),
+      ]);
+}
+
 /// Shortcuts to the ERP sections (also listed under "Daha"), filtered by the user's permissions.
 class _QuickActions extends StatelessWidget {
   const _QuickActions({required this.session});
@@ -177,31 +234,43 @@ class _QuickActions extends StatelessWidget {
     ];
     if (items.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Row(children: [
-        for (final (i, item) in items.indexed) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(
-            child: Card(
-              margin: EdgeInsets.zero,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => item.page())),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: Column(children: [
-                    Icon(item.icon, color: navy, size: 28),
-                    const SizedBox(height: 6),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(item.label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                    ),
-                  ]),
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const _SectionHeading(title: 'Sürətli keçid', subtitle: 'Ən çox istifadə etdiyiniz bölmələr'),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 88,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: items.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              return SizedBox(
+                width: 82,
+                child: Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => item.page())),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(color: navy.withValues(alpha: 0.07), borderRadius: BorderRadius.circular(14)),
+                        child: Icon(item.icon, color: navy, size: 21),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(item.label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: navy)),
+                    ]),
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
-        ],
+        ),
       ]),
     );
   }

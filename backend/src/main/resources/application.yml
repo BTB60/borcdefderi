@@ -60,6 +60,9 @@ management:
 
 app:
   timezone: Asia/Baku
+  # Scheduled jobs (reminder SMS, Telegram reports, subscription checks). Set SCHEDULING_ENABLED=false on a
+  # second server that shares the same database, so the jobs do not run twice.
+  scheduling-enabled: ${SCHEDULING_ENABLED:true}
   jwt:
     # Must be provided via environment (JWT_SECRET, at least 32 characters). No default on purpose.
     secret: ${JWT_SECRET}

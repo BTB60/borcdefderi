@@ -1,0 +1,14 @@
+# Caddy gets and renews Let's Encrypt certificates by itself once DNS points here.
+
+{$API_DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 8MB
+	}
+	reverse_proxy api:8080
+}
+
+{$WEB_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy web:3000
+}

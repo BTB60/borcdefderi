@@ -1,0 +1,47 @@
+# HesabPro on a single VPS: Caddy (HTTPS) -> web (Next.js) + api (Spring Boot).
+# The database stays on Neon (DATABASE_URL in .env). Run from this folder:
+#   docker compose up -d --build
+name: hesabpro
+
+services:
+  api:
+    build:
+      context: ../..            # repo root: the root Dockerfile builds backend/
+      dockerfile: Dockerfile
+    env_file: .env
+    environment:
+      PORT: "8080"
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads:/app/uploads    # receipts / product photos survive rebuilds
+    mem_limit: 2g               # JVM heap = 75% of this
+    restart: unless-stopped
+    expose: ["8080"]
+
+  web:
+    build:
+      context: ../../web
+      args:
+        NEXT_PUBLIC_API_URL: https://${API_DOMAIN}
+    mem_limit: 1g
+    restart: unless-stopped
+    expose: ["3000"]
+
+  caddy:
+    image: caddy:2-alpine
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data        # TLS certificates
+      - caddy_config:/config
+    depends_on: [api, web]
+    restart: unless-stopped
+
+volumes:
+  uploads:
+  caddy_data:
+  caddy_config:

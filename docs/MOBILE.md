@@ -5,8 +5,8 @@ Kod: `mobile/` (Flutter, Dart ^3.13). Versiya: `mobile/pubspec.yaml` → `versio
 
 ## Server
 
-- Production API: `https://borcdefderi.onrender.com` (Render, `main` branch-dan avtomatik deploy).
-- Build zamanı ötürülür: `--dart-define=API_URL=https://borcdefderi.onrender.com`
+- Production API: `https://api.hesabpro.cloud` (Hostinger VPS, bax `docs/VPS.md`). Köhnə APK-lar hələ `https://borcdefderi.onrender.com`-a müraciət edir.
+- Build zamanı ötürülür: `--dart-define=API_URL=https://api.hesabpro.cloud`
   (verilməsə `http://10.0.2.2:8080` — yalnız Android emulyator üçün).
 - Web: `https://hesabpro.cloud` (şifrə bərpa linkləri buraya gedir: `/sifre-berpa`).
 
@@ -46,7 +46,7 @@ Məhsul formunda barkodun yanında "Avtomatik barkod" düyməsi mağazadaxili EA
 
 ```bash
 cd mobile
-flutter build apk --release --dart-define=API_URL=https://borcdefderi.onrender.com
+flutter build apk --release --dart-define=API_URL=https://api.hesabpro.cloud
 # nəticə: build/app/outputs/flutter-apk/app-release.apk
 ```
 
@@ -75,8 +75,8 @@ cd mobile
 flutter pub get
 cd ios && pod install && cd ..
 # Telefona USB ilə (Developer Mode açıq, Xcode-da Team seçilmiş):
-flutter run --release --dart-define=API_URL=https://borcdefderi.onrender.com
+flutter run --release --dart-define=API_URL=https://api.hesabpro.cloud
 # TestFlight / App Store üçün:
-flutter build ipa --release --dart-define=API_URL=https://borcdefderi.onrender.com
+flutter build ipa --release --dart-define=API_URL=https://api.hesabpro.cloud
 # sonra build/ios/archive/Runner.xcarchive-i Xcode Organizer-dən (və ya Transporter ilə) yükləyin
 ```

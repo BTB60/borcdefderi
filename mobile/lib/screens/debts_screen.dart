@@ -1033,13 +1033,26 @@ class _DebtDetailScreenState extends State<DebtDetailScreen> {
                 _ProgressBar(value: paidShare, color: gold, background: Colors.white.withValues(alpha: 0.12), height: 8),
                 const SizedBox(height: 8),
                 Row(children: [
-                  Text.rich(TextSpan(text: 'Ödənilib ', children: [
-                    TextSpan(text: formatMoney(_debt.paidAmount), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-                  ]), style: const TextStyle(fontSize: 12, color: Color(0xFFC9D1E3))),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text.rich(TextSpan(text: 'Ödənilib ', children: [
+                        TextSpan(text: formatMoney(_debt.paidAmount), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                      ]), style: const TextStyle(fontSize: 12, color: Color(0xFFC9D1E3))),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
                   const Spacer(),
-                  Text.rich(TextSpan(text: 'Cəmi ', children: [
-                    TextSpan(text: formatMoney(_debt.amount), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-                  ]), style: const TextStyle(fontSize: 12, color: Color(0xFFC9D1E3))),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text.rich(TextSpan(text: 'Cəmi ', children: [
+                        TextSpan(text: formatMoney(_debt.amount), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                      ]), style: const TextStyle(fontSize: 12, color: Color(0xFFC9D1E3))),
+                    ),
+                  ),
                 ]),
                 const SizedBox(height: 12),
                 Wrap(spacing: 8, runSpacing: 8, children: [
@@ -1098,8 +1111,14 @@ class _DebtDetailScreenState extends State<DebtDetailScreen> {
               padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
               child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Text('Tarixçə', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: navy)),
-                Spacer(),
-                Text('Sola sürüşdür: redaktə / sil', style: TextStyle(fontSize: 12, color: _muted)),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text('Sola sürüşdür: redaktə / sil',
+                      textAlign: TextAlign.right,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: _muted)),
+                ),
               ]),
             ),
             FutureBuilder<List<Map<String, dynamic>>>(
@@ -1652,8 +1671,12 @@ class _AddDebtScreenState extends State<AddDebtScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               if (icon != null) ...[Icon(icon, size: 16, color: selected ? gold : _muted), const SizedBox(width: 6)],
-              Text(label,
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: selected ? Colors.white : const Color(0xFF3B4560))),
+              Flexible(
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: selected ? Colors.white : const Color(0xFF3B4560))),
+              ),
             ]),
           ),
         ),

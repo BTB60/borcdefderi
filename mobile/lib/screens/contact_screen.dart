@@ -93,7 +93,7 @@ class _ContactScreenState extends State<ContactScreen> {
                 _PhoneTile(label: 'Zəng et', phone: phone, onCall: () => _open(_tel(phone))),
                 Card(
                   child: ListTile(
-                    leading: const Icon(Icons.email_outlined, color: navy),
+                    leading: const LeadingIcon(Icons.email_outlined),
                     title: const Text('E-mail'),
                     subtitle: const Text(supportEmail),
                     onTap: () => _open(Uri(scheme: 'mailto', path: supportEmail, query: 'subject=HesabPro dəstək')),
@@ -112,7 +112,7 @@ class _ContactScreenState extends State<ContactScreen> {
                 if (c.extraContact != null)
                   Card(
                     child: ListTile(
-                      leading: const Icon(Icons.info_outline, color: navy),
+                      leading: const LeadingIcon(Icons.info_outline),
                       title: const Text('Digər əlaqə'),
                       subtitle: SelectableText(c.extraContact!),
                     ),
@@ -140,7 +140,7 @@ class _PhoneTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
         child: ListTile(
-          leading: const Icon(Icons.call, color: navy),
+          leading: const LeadingIcon(Icons.call),
           title: Text(label),
           subtitle: Text(phone),
           onTap: onCall,

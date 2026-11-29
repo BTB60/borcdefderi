@@ -17,6 +17,13 @@ body {
   @apply bg-canvas text-slate-900;
 }
 
+/* phones, inside the app (not the public site): one plain font everywhere, like the mobile app */
+@media (max-width: 1023.98px) {
+  body:has(.app-shell) {
+    --font-serif: var(--font-sans);
+  }
+}
+
 ::selection {
   background: rgba(214, 173, 96, 0.35);
 }

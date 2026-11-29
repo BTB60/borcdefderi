@@ -10,6 +10,7 @@ import { ShiftBar, ShiftList } from "@/components/sales/Shift";
 import { useReturnApproval } from "@/components/sales/ApprovalPin";
 import { ApiError, api, openProtected } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
+import { setMobileTitle } from "@/lib/mobileTitle";
 import { formatDate, formatDateTime, formatMoney, todayBaku } from "@/lib/format";
 import type { Sale, SalePage } from "@/lib/types";
 
@@ -23,6 +24,11 @@ export default function SalesPage() {
   const [kiosk, setKiosk] = useState(false);
   const [dayEnd, setDayEnd] = useState(false);
   useEffect(() => setKiosk(!!window.hesabDesktop), []);
+  // phones: "Satış" in the top bar, like the mobile app
+  useEffect(() => {
+    setMobileTitle("Satış");
+    return () => setMobileTitle(null);
+  }, []);
   if (kiosk) {
     return (
       <div className="flex h-full flex-col gap-3">
@@ -51,7 +57,7 @@ export default function SalesPage() {
   return (
     <>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="hidden lg:block">
           <h1 className="font-serif text-2xl font-semibold text-navy-800">Satış</h1>
           <p className="text-sm text-slate-500">Kassa terminalı: məhsulu seçin və ya barkodu oxudun, ödənişi qəbul edin</p>
         </div>

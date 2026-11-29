@@ -15,7 +15,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
     return () => setMobileTitle(null);
   }, [title]);
   return (
-    <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between lg:mb-6 lg:gap-4">
+    <div className={cx("mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between lg:mb-6 lg:gap-4", !subtitle && !actions && "max-lg:hidden")}>
       <div>
         <h1 className="hidden font-serif text-2xl font-semibold text-navy-800 sm:text-3xl lg:block">{title}</h1>
         {subtitle && <p className="text-sm text-slate-500 lg:mt-1">{subtitle}</p>}

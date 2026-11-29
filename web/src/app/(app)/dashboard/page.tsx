@@ -11,6 +11,8 @@ import { FinanceCards } from "@/components/dashboard/FinanceCards";
 import { MoneyCards } from "@/components/dashboard/MoneyCards";
 import { PocketCard } from "@/components/pocket/Pocket";
 import { DaySummaryButton } from "@/components/dashboard/DaySummary";
+import { useIsPhone } from "@/components/mobile/AppUI";
+import { MobilePanel } from "@/components/mobile/MobilePanel";
 
 function BarChart({ data, label }: { data: { label: string; value: number; cash: number; card: number; other: number }[]; label: string }) {
   const max = Math.max(1, ...data.map((d) => d.value));
@@ -36,6 +38,7 @@ export default function DashboardPage() {
   const { can, isOwner } = useAuth();
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const phone = useIsPhone();
 
   useEffect(() => {
     api<Dashboard>("/api/dashboard")
@@ -55,6 +58,9 @@ export default function DashboardPage() {
   }
   if (error) return <Alert>{error}</Alert>;
   if (!data) return <Spinner />;
+
+  // phones: the mobile app's Panel
+  if (phone) return <MobilePanel data={data} />;
 
   const s = data.summary;
   const daily = data.daily.map((d) => ({

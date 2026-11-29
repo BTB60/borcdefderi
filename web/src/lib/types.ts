@@ -290,6 +290,10 @@ export interface Dashboard {
 }
 
 export interface Notification {
+  /** stable while the notification says the same thing; used by "Oxundu" (absent on old servers) */
+  key?: string;
+  /** marked "Oxundu" by the signed-in user */
+  read?: boolean;
   type: string;
   severity: "INFO" | "WARNING" | "DANGER";
   title: string;

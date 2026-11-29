@@ -70,11 +70,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             icon: const Icon(Icons.summarize_outlined),
             onPressed: () => showDaySummary(context, widget.session),
           ),
-          IconButton(
-            tooltip: 'Bildirişlər',
-            icon: const Icon(Icons.notifications_none),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => NotificationsScreen(session: widget.session))),
-          ),
+          NotificationBellButton(session: widget.session),
         ],
       ),
       body: RefreshIndicator(

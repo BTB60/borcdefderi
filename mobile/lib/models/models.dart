@@ -427,10 +427,29 @@ class AppNotification {
   final String message;
   final String? date;
 
-  const AppNotification({required this.severity, required this.title, required this.message, this.type = '', this.date});
+  /// The server's stable key ("Oxundu" needs it); absent on older servers.
+  final String? serverKey;
 
-  /// Stable identity used to alert only once per notification.
-  String get key => '$type|$title|$message|${date ?? ''}';
+  /// Marked "Oxundu" by the signed-in user (kept on the server, so it is the same on the web and other phones).
+  final bool read;
+
+  const AppNotification({
+    required this.severity,
+    required this.title,
+    required this.message,
+    this.type = '',
+    this.date,
+    this.serverKey,
+    this.read = false,
+  });
+
+  /// Stable identity used to alert only once per notification and to mark it read.
+  String get key => serverKey ?? '$type|$title|$message|${date ?? ''}';
+
+  bool get hasServerKey => serverKey != null;
+
+  AppNotification asRead() => AppNotification(
+      severity: severity, title: title, message: message, type: type, date: date, serverKey: serverKey, read: true);
 
   factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
         type: j['type'] as String? ?? '',
@@ -438,6 +457,8 @@ class AppNotification {
         title: j['title'] as String? ?? '',
         message: j['message'] as String? ?? '',
         date: j['date'] as String?,
+        serverKey: j['key'] as String?,
+        read: j['read'] as bool? ?? false,
       );
 }
 

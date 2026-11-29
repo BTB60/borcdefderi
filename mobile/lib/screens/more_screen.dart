@@ -212,7 +212,7 @@ class MoreScreen extends StatelessWidget {
           child: ListTile(
             leading: const Icon(Icons.notifications_none, color: navy),
             title: const Text('Bildirişlər'),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const UnreadNotificationsBadge(),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => NotificationsScreen(session: session))),
           ),
         ),

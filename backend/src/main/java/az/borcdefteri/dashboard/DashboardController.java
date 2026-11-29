@@ -50,4 +50,20 @@ public class DashboardController {
     public List<Notification> notifications() {
         return dashboard.notifications();
     }
+
+    public record ReadRequest(List<String> keys) {}
+
+    public record ReadResult(long unread) {}
+
+    /** "Oxundu": marks the given notification keys read for the signed-in user. */
+    @org.springframework.web.bind.annotation.PostMapping("/notifications/read")
+    public ReadResult markRead(@org.springframework.web.bind.annotation.RequestBody ReadRequest in) {
+        return new ReadResult(dashboard.markRead(in.keys()));
+    }
+
+    /** "Hamısını oxundu et". */
+    @org.springframework.web.bind.annotation.PostMapping("/notifications/read-all")
+    public ReadResult markAllRead() {
+        return new ReadResult(dashboard.markAllRead());
+    }
 }

@@ -41,7 +41,21 @@ public class DashboardService {
     public record Dashboard(Summary summary, List<DailyPoint> daily, List<MonthlyPoint> monthly,
                             List<PaymentView> recentTransactions, List<OutstandingDebt> outstanding) {}
 
-    public record Notification(String type, String severity, String title, String message, LocalDate date) {}
+    /**
+     * One in-app notification. {@code key} is stable while the notification says the same thing; {@code read} is
+     * whether the caller marked it "Oxundu" (POST /api/notifications/read).
+     */
+    public record Notification(String key, String type, String severity, String title, String message, LocalDate date,
+                               boolean read) {
+        Notification(String type, String severity, String title, String message, LocalDate date) {
+            this(null, type, severity, title, message, date, false);
+        }
+
+        Notification(java.util.UUID storedId, String type, String severity, String title, String message, LocalDate date) {
+            this(az.borcdefteri.notifications.NotificationService.key(storedId, type, title, message, date),
+                    type, severity, title, message, date, false);
+        }
+    }
 
     private final JdbcClient jdbc;
     private final TenantService tenant;
@@ -245,7 +259,7 @@ public class DashboardService {
         // Approvals of the last 7 days ("Ödənişiniz təsdiqləndi").
         for (var n : stored.recent(m.storeId(), java.time.OffsetDateTime.now().minusDays(7))) {
             if (!"PAYMENT_REJECTED".equals(n.kind())) {
-                out.add(new Notification(n.kind(), "INFO", n.title(), n.message(),
+                out.add(new Notification(n.id(), n.kind(), "INFO", n.title(), n.message(),
                         n.createdAt().atZoneSameInstant(java.time.ZoneId.of("Asia/Baku")).toLocalDate()));
             }
         }
@@ -291,6 +305,27 @@ public class DashboardService {
                                 + " — Anbar → Son istifadə tarixi", today));
             }
         }
-        return out;
+        // key + read state; unread first, the order within each group unchanged
+        var read = stored.readKeys(m.userId(), m.storeId());
+        List<Notification> keyed = new ArrayList<>();
+        for (Notification n : out) {
+            String key = n.key() != null ? n.key()
+                    : az.borcdefteri.notifications.NotificationService.key(null, n.type(), n.title(), n.message(), n.date());
+            keyed.add(new Notification(key, n.type(), n.severity(), n.title(), n.message(), n.date(), read.contains(key)));
+        }
+        keyed.sort(java.util.Comparator.comparing(Notification::read));
+        return keyed;
+    }
+
+    /** "Oxundu" for the caller (unknown keys are harmless). Returns how many unread notifications are left. */
+    public long markRead(java.util.Collection<String> keys) {
+        CurrentMember m = tenant.requireMember();
+        stored.markRead(m.userId(), m.storeId(), keys == null ? List.of() : keys.stream().limit(200).toList());
+        return notifications().stream().filter(n -> !n.read()).count();
+    }
+
+    /** "Hamısını oxundu et": every notification the caller sees now. */
+    public long markAllRead() {
+        return markRead(notifications().stream().map(Notification::key).toList());
     }
 }

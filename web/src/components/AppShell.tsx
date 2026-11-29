@@ -13,11 +13,11 @@ import { TillLock, lockNow } from "@/components/sales/TillLock";
 import { useAuth } from "@/lib/auth";
 import { api, openProtected } from "@/lib/api";
 import { JOB_TITLE_LABEL } from "@/lib/format";
-import type { Notification, Permission } from "@/lib/types";
+import type { Permission } from "@/lib/types";
 import { cx } from "./ui";
 import { Countdown } from "./Countdown";
 import { Avatar } from "./Avatar";
-import { OrderAlerts } from "./OrderAlerts";
+import { NotificationBell } from "./NotificationBell";
 import { loadPrintDesign } from "@/lib/printDesign";
 import { useMobileTitle } from "@/lib/mobileTitle";
 import { MobileTabBar, activeTab, useMobileTabs, DAHA_TAB } from "./MobileNav";
@@ -249,8 +249,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [notes, setNotes] = useState<Notification[]>([]);
-  const [showNotes, setShowNotes] = useState(false);
 
   useEffect(() => setOpen(false), [pathname]);
 
@@ -277,11 +275,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (storeId && !isSuperAdmin) void loadPrintDesign();
   }, [storeId, isSuperAdmin]);
-
-  useEffect(() => {
-    if (!me || isSuperAdmin) return;
-    api<Notification[]>("/api/notifications").then(setNotes).catch(() => setNotes([]));
-  }, [me, isSuperAdmin, pathname]);
 
   const storeNav = useStoreNav();
   const items = isSuperAdmin ? ADMIN_NAV : storeNav.items;
@@ -430,40 +423,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           {!isSuperAdmin && <div id="mobile-actions" className="flex shrink-0 items-center gap-0.5 lg:hidden" />}
           <div className={cx("relative flex items-center gap-1", !isSuperAdmin && !phoneActions && "max-lg:hidden")}>
             {!isSuperAdmin && phoneActions && <span className="lg:hidden"><DaySummaryButton icon /></span>}
-            <button
-              onClick={() => setShowNotes((v) => !v)}
-              className="relative rounded-xl p-2 text-navy-800 transition hover:bg-slate-100"
-              aria-label="Bildirişlər"
-            >
-              <svg viewBox="0 0 24 24" className="h-5 w-5 max-lg:hidden" fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M6 8a6 6 0 1 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9Zm4.3 12a1.8 1.8 0 0 0 3.4 0" /></svg>
-              <span className="flex lg:hidden"><MI name="notifications" /></span>
-              {notes.length > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-gold-500 ring-2 ring-white" />}
-            </button>
-            {showNotes && (
-              <div className="absolute right-0 mt-2 w-80 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-                <div className="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-navy-800">Bildirişlər</div>
-                <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
-                  {notes.length === 0 && <li className="px-4 py-6 text-center text-sm text-slate-500">Yeni bildiriş yoxdur</li>}
-                  {notes.map((n, i) => (
-                    <li key={i} className="px-4 py-3">
-                      <p className="flex items-center gap-2 text-sm font-medium text-navy-800">
-                        <span className={cx("h-2 w-2 rounded-full", n.severity === "DANGER" ? "bg-rose-500" : n.severity === "WARNING" ? "bg-amber-500" : "bg-sky-500")} />
-                        {n.title}
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-500">{n.message}</p>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            <NotificationBell storeId={me?.storeId} enabled={!!me && !isSuperAdmin}
+              showOrders={!!me?.storeId && !isSuperAdmin && (isOwner || can("SALES"))} refreshKey={pathname} />
           </div>
         </header>
 
         <main className={cx("mx-auto max-w-7xl px-4 pt-2 sm:px-8 lg:py-8", !isSuperAdmin && atTabRoot ? "pb-28 lg:pb-8" : "pb-6")}>{!isSuperAdmin && <AnnouncementBanner />}{children}</main>
         {/* like the app: a page opened from a tab or from "Daha" covers the tabs */}
         {!isSuperAdmin && atTabRoot && <MobileTabBar tabs={tabs} />}
-        {/* online orders: sound + card for whoever takes them (owner, SALES) */}
-        {me?.storeId && !isSuperAdmin && (isOwner || can("SALES")) && <OrderAlerts storeId={me.storeId} onNotes={setNotes} />}
       </div>
     </div>
   );

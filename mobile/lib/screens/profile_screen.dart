@@ -73,6 +73,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _pin = TextEditingController();
   final _pinPassword = TextEditingController();
   bool? _hasPin; // null: this user does not approve returns
+  Map<String, dynamic>? _deletion; // "Hesabı sil" request status; null until loaded (or for the platform admin)
 
   ApiClient get _api => widget.session.api;
 
@@ -102,6 +103,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (e) {
       setState(() => _error = errorMessage(e));
       return;
+    }
+    if (!(_profile?.isSuperAdmin ?? false)) {
+      try {
+        final d = await _api.get('/api/profile/deletion-request') as Map<String, dynamic>;
+        if (mounted) setState(() => _deletion = d);
+      } catch (_) {
+        // an older server: the section stays hidden
+      }
     }
     final me = widget.session.me;
     if (me != null && me.can('RETURN_APPROVE') && !(_profile?.isSuperAdmin ?? false)) {
@@ -253,6 +262,54 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }, 'Şifrə dəyişdirildi. Digər cihazlarda hesabdan çıxış edildi.');
   }
 
+  /// "Hesabı sil": confirmed with the password; the platform admin then deletes the data.
+  Future<void> _requestDeletion() async {
+    final owner = _profile?.isOwner ?? false;
+    final password = TextEditingController();
+    final reason = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hesab silinsin?'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(owner
+                ? 'Mağazanız və onun bütün məlumatları (satışlar, borclar, anbar, müştərilər, işçilər) 30 gün ərzində '
+                    'həmişəlik silinəcək. Bu geri qaytarıla bilməz. Silinənə qədər istəyi ləğv edə bilərsiniz.'
+                : 'İstifadəçi hesabınız 30 gün ərzində silinəcək. Mağazanın məlumatları sahibində qalır.'),
+            const SizedBox(height: 14),
+            TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'Hesab şifrəsi')),
+            const SizedBox(height: 10),
+            TextField(controller: reason, maxLength: 500, decoration: const InputDecoration(labelText: 'Səbəb (istəyə bağlı)')),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('İmtina')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Silinməsini istə'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _run(() async {
+      final d = await _api.post('/api/profile/deletion-request', {
+        'currentPassword': password.text,
+        if (reason.text.trim().isNotEmpty) 'reason': reason.text.trim(),
+      }) as Map<String, dynamic>;
+      setState(() => _deletion = d);
+    }, 'Silinmə istəyi göndərildi');
+    password.dispose();
+    reason.dispose();
+  }
+
+  Future<void> _cancelDeletion() => _run(() async {
+        final d = await _api.post('/api/profile/deletion-request/cancel', <String, dynamic>{}) as Map<String, dynamic>;
+        setState(() => _deletion = d);
+      }, 'Silinmə istəyi ləğv edildi');
+
   @override
   Widget build(BuildContext context) {
     final p = _profile;
@@ -371,9 +428,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Text('Şifrə dəyişəndən sonra digər cihazlarda yenidən daxil olmaq lazım olacaq.',
                       style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
                 ]),
+                if (_deletion != null)
+                  _section('Hesabı sil', [
+                    if (_deletion!['pending'] == true) ...[
+                      Text(
+                          'Silinmə istəyiniz ${_deletionDate()} göndərilib. Hesab 30 gün ərzində silinəcək. '
+                          'Fikrinizi dəyişsəniz, istəyi ləğv edin.',
+                          style: const TextStyle(color: dangerColor, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 12),
+                      OutlinedButton(onPressed: _cancelDeletion, child: const Text('Silinmə istəyini ləğv et')),
+                    ] else ...[
+                      Text(
+                          p.isOwner
+                              ? 'Mağazanızı və onun bütün məlumatlarını silmək istəsəniz, buradan istəyin.'
+                              : 'İstifadəçi hesabınızı silmək istəsəniz, buradan istəyin.',
+                          style: TextStyle(color: Colors.grey.shade700)),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.red.shade700, side: BorderSide(color: Colors.red.shade200)),
+                        onPressed: _requestDeletion,
+                        icon: const Icon(Icons.delete_forever_outlined),
+                        label: const Text('Hesabı sil'),
+                      ),
+                    ],
+                  ]),
               ]),
             ),
     );
+  }
+
+  String _deletionDate() {
+    final at = DateTime.tryParse('${_deletion?['requestedAt']}')?.toLocal();
+    if (at == null) return '';
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(at.day)}.${two(at.month)}.${at.year}';
   }
 
   Widget _section(String title, List<Widget> children) => Card(

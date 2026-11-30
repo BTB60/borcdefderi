@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../format.dart';
 import '../models/models.dart';
@@ -230,6 +231,13 @@ class MoreScreen extends StatelessWidget {
           onPressed: session.logout,
           icon: const Icon(Icons.logout),
           label: const Text('Çıxış'),
+        ),
+        const SizedBox(height: 8),
+        Center(
+          child: TextButton(
+            onPressed: () => launchUrl(Uri.parse('https://hesabpro.cloud/mexfilik'), mode: LaunchMode.externalApplication),
+            child: const Text('Məxfilik siyasəti'),
+          ),
         ),
       ]),
     );

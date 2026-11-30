@@ -6,30 +6,37 @@ import 'config.dart';
 import 'screens/admin_screens.dart';
 import 'screens/auth_screens.dart';
 import 'screens/home_shell.dart';
+import 'screens/onboarding_screen.dart';
 import 'screens/password_screens.dart';
 import 'screens/subscription_expired_screen.dart';
 import 'state/notification_alerts.dart';
 import 'state/session.dart';
 import 'theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final api = ApiClient(baseUrl: apiBaseUrl)..warmUp();
   final session = Session(api: api, tokens: SecureTokenStore());
   NotificationAlerts(session).start();
-  runApp(BorcdefteriApp(session: session));
+  final onboarding = await OnboardingScreen.shouldShow();
+  runApp(BorcdefteriApp(session: session, showOnboarding: onboarding));
 }
 
 class BorcdefteriApp extends StatefulWidget {
-  const BorcdefteriApp({super.key, required this.session});
+  const BorcdefteriApp({super.key, required this.session, this.showOnboarding = false});
 
   final Session session;
+
+  /// First launch: the animated intro comes before the sign-in screen (never for someone already signed in).
+  final bool showOnboarding;
 
   @override
   State<BorcdefteriApp> createState() => _BorcdefteriAppState();
 }
 
 class _BorcdefteriAppState extends State<BorcdefteriApp> {
+  late bool _onboarding = widget.showOnboarding;
+
   @override
   void initState() {
     super.initState();
@@ -72,6 +79,9 @@ class _BorcdefteriAppState extends State<BorcdefteriApp> {
                 ),
               ),
             );
+          }
+          if (!session.isSignedIn && _onboarding) {
+            return OnboardingScreen(onDone: () => setState(() => _onboarding = false));
           }
           if (!session.isSignedIn) {
             return AuthScreen(session: session);

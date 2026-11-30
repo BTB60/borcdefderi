@@ -45,7 +45,7 @@ public class ApiExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, Object>> handleUploadSize(MaxUploadSizeExceededException ex) {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
-                .body(body("FILE_TOO_LARGE", "Faylın ölçüsü 5 MB-dan çox ola bilməz", null));
+                .body(body("FILE_TOO_LARGE", "Fayl çox böyükdür", null));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

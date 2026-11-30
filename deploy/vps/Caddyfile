@@ -2,10 +2,19 @@
 
 {$API_DOMAIN} {
 	encode gzip
-	request_body {
-		max_size 8MB
+	# Ad story videos (platform admin only) may be up to 30 MB; every other request stays at 8 MB.
+	handle /api/admin/ads/* {
+		request_body {
+			max_size 32MB
+		}
+		reverse_proxy api:8080
 	}
-	reverse_proxy api:8080
+	handle {
+		request_body {
+			max_size 8MB
+		}
+		reverse_proxy api:8080
+	}
 }
 
 {$WEB_DOMAIN} {

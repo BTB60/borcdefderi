@@ -27,6 +27,11 @@ class ApiClient {
 
   void setToken(String? token) => _token = token;
 
+  /// For players that fetch a protected file themselves (the ad story video): its full address and the auth header.
+  Uri fileUri(String path) => _uri(path);
+
+  Map<String, String> get authHeaders => {if (_token != null) 'Authorization': 'Bearer $_token'};
+
   /// The free hosting plan sleeps when idle and needs up to ~1 minute to wake, so requests wait long enough.
   static const _timeout = Duration(seconds: 90);
 

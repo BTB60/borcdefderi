@@ -642,8 +642,13 @@ export interface AdStory {
   buttonLabel: string | null;
   linkUrl: string | null;
   whatsapp: string | null;
+  /** A picture: the story itself, or the circle's cover of a video story. */
   hasImage: boolean;
+  /** Goes up with every new picture or video. */
   imageVersion: number;
+  mediaType: "IMAGE" | "VIDEO";
+  hasVideo: boolean;
+  videoSize: number | null;
   active: boolean;
   startsOn: string | null;
   endsOn: string | null;

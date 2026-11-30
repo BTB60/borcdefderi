@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:video_player/video_player.dart';
 
 import '../state/session.dart';
 
@@ -10,10 +11,20 @@ const _seenKey = 'seen_ad_stories';
 const _ring = Color(0xFF7F77DD);
 const _storyLength = Duration(seconds: 5);
 
+/// A video longer than this moves on anyway (the progress bar would crawl).
+const _videoMax = Duration(seconds: 60);
+
+bool _isVideo(Map<String, dynamic> s) => s['mediaType'] == 'VIDEO';
+
+/// A picture story always has a picture; a video story only when the admin added a cover.
+/// (Older servers sent neither field: those stories are pictures.)
+bool _hasPicture(Map<String, dynamic> s) => s['hasImage'] != false;
+
 /// Story pictures by id and version, so the circle and the full-screen viewer share one download.
 final Map<String, Future<Uint8List?>> _images = {};
 
 Future<Uint8List?> _image(Session session, Map<String, dynamic> s) {
+  if (!_hasPicture(s)) return Future.value(null);
   final key = '${s['id']}:${s['imageVersion']}';
   return _images.putIfAbsent(
     key,
@@ -103,8 +114,15 @@ class _AdStoriesBarState extends State<AdStoriesBar> {
                       child: FutureBuilder<Uint8List?>(
                         future: _image(widget.session, s),
                         builder: (context, snap) => snap.data == null
-                            ? Container(color: const Color(0xFFEEEDFE), child: const Icon(Icons.campaign_outlined, color: _ring))
-                            : Image.memory(snap.data!, fit: BoxFit.cover, width: 58, height: 58),
+                            ? Container(
+                                color: const Color(0xFFEEEDFE),
+                                child: Icon(_isVideo(s) ? Icons.play_circle_outline : Icons.campaign_outlined, color: _ring),
+                              )
+                            : Stack(fit: StackFit.expand, children: [
+                                Image.memory(snap.data!, fit: BoxFit.cover, width: 58, height: 58),
+                                if (_isVideo(s))
+                                  const Center(child: Icon(Icons.play_arrow_rounded, color: Colors.white70, size: 26)),
+                              ]),
                       ),
                     ),
                   ),
@@ -124,8 +142,10 @@ class _AdStoriesBarState extends State<AdStoriesBar> {
   }
 }
 
-/// Full-screen stories: progress bars on top, 5 seconds each, tap right / left for next / previous, hold to pause,
-/// the button opens the link or WhatsApp. Each story opened is counted once (view) and marked seen.
+/// Full-screen stories: progress bars on top, a picture for 5 seconds or a video until it ends (at most a minute),
+/// tap right / left for next / previous, hold to pause, the button opens the link or WhatsApp. Each story opened is
+/// counted once (view) and marked seen. Videos stream from the server with the sign-in header and start muted;
+/// the speaker button turns the sound on for the rest of the stories.
 class AdStoryViewer extends StatefulWidget {
   const AdStoryViewer({super.key, required this.session, required this.stories, required this.start});
 
@@ -138,12 +158,19 @@ class AdStoryViewer extends StatefulWidget {
 }
 
 class _AdStoryViewerState extends State<AdStoryViewer> with SingleTickerProviderStateMixin {
+  /// Drives the progress bar: by itself for a picture, set from the video position for a video.
   late final AnimationController _timer = AnimationController(vsync: this, duration: _storyLength)
     ..addStatusListener((status) {
-      if (status == AnimationStatus.completed) _next();
+      if (status == AnimationStatus.completed && _video == null) _next();
     });
   late int _index = widget.start;
   final Set<String> _counted = {};
+  VideoPlayerController? _video;
+  VoidCallback? _videoListener;
+  bool _videoFailed = false;
+  bool _muted = true;
+  bool _held = false;
+  bool _leaving = false;
 
   Map<String, dynamic> get _story => widget.stories[_index];
 
@@ -156,11 +183,93 @@ class _AdStoryViewerState extends State<AdStoryViewer> with SingleTickerProvider
   @override
   void dispose() {
     _timer.dispose();
+    _dropVideo();
     super.dispose();
   }
 
+  void _dropVideo() {
+    final v = _video;
+    if (v == null) return;
+    if (_videoListener != null) v.removeListener(_videoListener!);
+    _video = null;
+    _videoListener = null;
+    v.dispose();
+  }
+
+  void _pause() {
+    _held = true;
+    _timer.stop();
+    _video?.pause();
+  }
+
+  void _resume() {
+    _held = false;
+    final v = _video;
+    if (v != null) {
+      if (v.value.isInitialized) v.play();
+    } else {
+      _timer.forward();
+    }
+  }
+
+  /// Starts the current story: a picture runs the 5 second timer; a video is loaded and its position drives the bar.
+  /// A video that cannot be played shows a short message and moves on like a picture.
+  Future<void> _start() async {
+    _dropVideo();
+    _videoFailed = false;
+    final s = _story;
+    if (!_isVideo(s)) {
+      _timer.forward(from: 0);
+      return;
+    }
+    _timer.stop();
+    _timer.value = 0;
+    final api = widget.session.api;
+    final v = VideoPlayerController.networkUrl(
+      api.fileUri('/api/ads/${s['id']}/video?v=${s['imageVersion']}'),
+      httpHeaders: api.authHeaders,
+    );
+    _video = v;
+    try {
+      await v.initialize();
+      await v.setVolume(_muted ? 0 : 1);
+    } catch (_) {
+      if (!mounted || _video != v) return;
+      _dropVideo();
+      setState(() => _videoFailed = true);
+      _timer.forward(from: 0);
+      return;
+    }
+    if (!mounted || _video != v) return;
+    void listener() => _onVideo(v);
+    _videoListener = listener;
+    v.addListener(listener);
+    setState(() {});
+    if (!_held) await v.play();
+  }
+
+  void _onVideo(VideoPlayerController v) {
+    if (!mounted || _video != v || _leaving) return;
+    final value = v.value;
+    if (value.hasError) {
+      _dropVideo();
+      setState(() => _videoFailed = true);
+      _timer.forward(from: 0);
+      return;
+    }
+    final total = value.duration > _videoMax ? _videoMax : value.duration;
+    if (total.inMilliseconds <= 0) return;
+    _timer.value = (value.position.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
+    if (value.isCompleted || value.position >= total) _next();
+  }
+
+  void _toggleSound() {
+    setState(() => _muted = !_muted);
+    _video?.setVolume(_muted ? 0 : 1);
+  }
+
   Future<void> _show() async {
-    _timer.forward(from: 0);
+    _start();
     final s = _story;
     final id = '${s['id']}';
     if (_counted.add(id)) {
@@ -175,7 +284,10 @@ class _AdStoryViewerState extends State<AdStoryViewer> with SingleTickerProvider
   }
 
   void _next() {
+    if (_leaving) return;
     if (_index + 1 >= widget.stories.length) {
+      _leaving = true;
+      _video?.pause();
       Navigator.of(context).maybePop();
       return;
     }
@@ -185,7 +297,12 @@ class _AdStoryViewerState extends State<AdStoryViewer> with SingleTickerProvider
 
   void _previous() {
     if (_index == 0) {
-      _timer.forward(from: 0);
+      final v = _video;
+      if (v != null && v.value.isInitialized) {
+        v.seekTo(Duration.zero);
+      } else if (v == null) {
+        _timer.forward(from: 0);
+      }
       return;
     }
     setState(() => _index--);
@@ -200,38 +317,59 @@ class _AdStoryViewerState extends State<AdStoryViewer> with SingleTickerProvider
         ? Uri.tryParse(link)
         : (wa != null && wa.isNotEmpty ? Uri.parse('https://wa.me/${wa.replaceAll(RegExp(r'\D'), '')}') : null);
     if (uri == null) return;
-    _timer.stop();
+    _pause();
     widget.session.api.post('/api/ads/${s['id']}/click').catchError((Object _) => null);
     await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (mounted) _timer.forward();
+    if (mounted) _resume();
+  }
+
+  Widget _pictureView(Map<String, dynamic> s) => FutureBuilder<Uint8List?>(
+        key: ValueKey(_seenId(s)),
+        future: _image(widget.session, s),
+        builder: (context, snap) => snap.data == null
+            ? const Center(child: CircularProgressIndicator(color: Colors.white54))
+            : Image.memory(snap.data!, fit: BoxFit.contain),
+      );
+
+  Widget _videoView(Map<String, dynamic> s) {
+    if (_videoFailed) {
+      return const Center(child: Text('Video açılmadı', style: TextStyle(color: Colors.white70)));
+    }
+    final v = _video;
+    if (v == null || !v.value.isInitialized) {
+      // the cover, if the admin added one, while the video loads
+      return Stack(fit: StackFit.expand, children: [
+        if (_hasPicture(s)) _pictureView(s),
+        const Center(child: CircularProgressIndicator(color: Colors.white54)),
+      ]);
+    }
+    return Center(
+      child: AspectRatio(
+        aspectRatio: v.value.aspectRatio > 0 ? v.value.aspectRatio : 9 / 16,
+        child: VideoPlayer(v),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final s = _story;
     final hasAction = (s['linkUrl'] as String?)?.isNotEmpty == true || (s['whatsapp'] as String?)?.isNotEmpty == true;
+    final showSound = _isVideo(s) && _video?.value.isInitialized == true;
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (d) => d.globalPosition.dx < MediaQuery.of(context).size.width / 3 ? _previous() : _next(),
-          onLongPressStart: (_) => _timer.stop(),
-          onLongPressEnd: (_) => _timer.forward(),
+          onLongPressStart: (_) => _pause(),
+          onLongPressEnd: (_) => _resume(),
           onVerticalDragEnd: (d) {
             if ((d.primaryVelocity ?? 0) > 300) Navigator.of(context).maybePop();
           },
           child: Stack(children: [
-            Positioned.fill(
-              child: FutureBuilder<Uint8List?>(
-                key: ValueKey(_seenId(s)),
-                future: _image(widget.session, s),
-                builder: (context, snap) => snap.data == null
-                    ? const Center(child: CircularProgressIndicator(color: Colors.white54))
-                    : Image.memory(snap.data!, fit: BoxFit.contain),
-              ),
-            ),
-            // progress bars + label + close
+            Positioned.fill(child: _isVideo(s) ? _videoView(s) : _pictureView(s)),
+            // progress bars + label + sound + close
             Positioned(
               left: 8,
               right: 8,
@@ -263,6 +401,12 @@ class _AdStoryViewerState extends State<AdStoryViewer> with SingleTickerProvider
                     child: const Text('Reklam', style: TextStyle(color: Colors.white, fontSize: 11)),
                   ),
                   const Spacer(),
+                  if (showSound)
+                    IconButton(
+                      tooltip: _muted ? 'Səsi aç' : 'Səsi bağla',
+                      icon: Icon(_muted ? Icons.volume_off : Icons.volume_up, color: Colors.white),
+                      onPressed: _toggleSound,
+                    ),
                   IconButton(
                     tooltip: 'Bağla',
                     icon: const Icon(Icons.close, color: Colors.white),

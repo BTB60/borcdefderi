@@ -3,6 +3,8 @@ package az.borcdefteri.ads;
 import az.borcdefteri.ads.AdStoryService.AdminView;
 import az.borcdefteri.ads.AdStoryService.Input;
 import az.borcdefteri.ads.AdStoryService.StoryView;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -39,6 +41,18 @@ public class AdStoryController {
                 .body(img.content());
     }
 
+    /**
+     * The story's MP4. A file resource lets Spring answer Range requests (206), which video players need to start
+     * playing before the whole file is downloaded and to seek.
+     */
+    @GetMapping("/api/ads/{id}/video")
+    public ResponseEntity<Resource> video(@PathVariable UUID id) {
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("video/mp4"))
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePrivate())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(new FileSystemResource(stories.video(id)));
+    }
+
     @PostMapping("/api/ads/{id}/view")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void view(@PathVariable UUID id) {
@@ -67,9 +81,15 @@ public class AdStoryController {
         return stories.update(id, in);
     }
 
-    @PostMapping(value = "/api/admin/ads/{id}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public AdminView setImage(@PathVariable UUID id, @RequestParam("file") MultipartFile file) {
-        return stories.setImage(id, file);
+    /**
+     * A picture (JPG, PNG, WebP) or an MP4 video; "/image" is the older name, kept for older web pages.
+     * With cover=true the picture is only the circle's cover and a video story stays a video story.
+     */
+    @PostMapping(value = {"/api/admin/ads/{id}/media", "/api/admin/ads/{id}/image"},
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public AdminView setMedia(@PathVariable UUID id, @RequestParam("file") MultipartFile file,
+                              @RequestParam(defaultValue = "false") boolean cover) {
+        return stories.setMedia(id, file, cover);
     }
 
     @DeleteMapping("/api/admin/ads/{id}")

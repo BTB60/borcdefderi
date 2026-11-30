@@ -2,22 +2,23 @@ package az.borcdefteri.ads;
 
 import az.borcdefteri.audit.AuditService;
 import az.borcdefteri.common.ApiException;
-import az.borcdefteri.subscriptions.ReceiptStorage;
 import az.borcdefteri.tenant.TenantService;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Reklam hekayələri: picture stories the platform admin puts on top of every store's phone home screen
- * (Instagram-like circles; tapping opens the picture full screen with a button to a link or WhatsApp).
- * A story is "live" while it is active, inside its dates and has a picture. Views and button taps are counted
+ * Reklam hekayələri: picture or video stories the platform admin puts on top of every store's phone home screen
+ * (Instagram-like circles; tapping opens the picture or plays the video full screen with a button to a link or
+ * WhatsApp). A story is "live" while it is active, inside its dates and has a picture or a video. A video story may
+ * also have a picture, used as the cover in the circle. Views and button taps are counted
  * so the admin can show an advertiser how the story did.
  */
 @Service
@@ -25,11 +26,12 @@ public class AdStoryService {
 
     /** What the phone needs. */
     public record StoryView(UUID id, String title, String subtitle, String buttonLabel, String linkUrl, String whatsapp,
-                            long imageVersion) {}
+                            long imageVersion, String mediaType, boolean hasImage) {}
 
     /** What the admin panel needs. */
     public record AdminView(UUID id, String title, String subtitle, String buttonLabel, String linkUrl, String whatsapp,
-                            boolean hasImage, long imageVersion, boolean active, LocalDate startsOn, LocalDate endsOn,
+                            boolean hasImage, long imageVersion, String mediaType, boolean hasVideo, Long videoSize,
+                            boolean active, LocalDate startsOn, LocalDate endsOn,
                             int sortOrder, int views, int clicks, boolean live, OffsetDateTime createdAt) {}
 
     public record Input(String title, String subtitle, String buttonLabel, String linkUrl, String whatsapp,
@@ -37,15 +39,15 @@ public class AdStoryService {
 
     public record Image(byte[] content, String contentType) {}
 
-    private static final String LIVE = "active AND image IS NOT NULL AND (starts_on IS NULL OR starts_on <= :today)"
+    private static final String LIVE = "active AND (image IS NOT NULL OR video_file IS NOT NULL) AND (starts_on IS NULL OR starts_on <= :today)"
             + " AND (ends_on IS NULL OR ends_on >= :today)";
 
     private final JdbcClient jdbc;
     private final TenantService tenant;
-    private final ReceiptStorage files;
+    private final AdMediaStorage files;
     private final AuditService audit;
 
-    public AdStoryService(JdbcClient jdbc, TenantService tenant, ReceiptStorage files, AuditService audit) {
+    public AdStoryService(JdbcClient jdbc, TenantService tenant, AdMediaStorage files, AuditService audit) {
         this.jdbc = jdbc;
         this.tenant = tenant;
         this.files = files;
@@ -56,12 +58,14 @@ public class AdStoryService {
 
     public List<StoryView> live() {
         tenant.currentPrincipal();
-        return jdbc.sql("SELECT id, title, subtitle, button_label, link_url, whatsapp, image_version FROM ad_stories WHERE "
+        return jdbc.sql("SELECT id, title, subtitle, button_label, link_url, whatsapp, image_version, video_file,"
+                        + " image_type FROM ad_stories WHERE "
                         + LIVE + " ORDER BY sort_order, created_at DESC LIMIT 20")
                 .param("today", tenant.today())
                 .query((rs, n) -> new StoryView(rs.getObject("id", UUID.class), rs.getString("title"), rs.getString("subtitle"),
                         rs.getString("button_label"), rs.getString("link_url"), rs.getString("whatsapp"),
-                        rs.getLong("image_version"))).list();
+                        rs.getLong("image_version"), rs.getString("video_file") != null ? "VIDEO" : "IMAGE",
+                        rs.getString("image_type") != null)).list();
     }
 
     /** The picture of a live story (the admin also sees pictures of stories that are not live). */
@@ -72,6 +76,17 @@ public class AdStoryService {
                 .param("id", id).param("today", tenant.today())
                 .query((rs, n) -> new Image(rs.getBytes("image"), rs.getString("image_type"))).optional()
                 .orElseThrow(() -> ApiException.notFound("Şəkil tapılmadı"));
+    }
+
+    /** The video file of a live story (the admin also sees videos of stories that are not live). */
+    public Path video(UUID id) {
+        tenant.currentPrincipal();
+        String where = tenant.isSuperAdmin() ? "video_file IS NOT NULL" : LIVE;
+        String name = jdbc.sql("SELECT video_file FROM ad_stories WHERE id = :id AND " + where)
+                .param("id", id).param("today", tenant.today()).query(String.class).optional().orElse(null);
+        Path p = files.video(name);
+        if (p == null) throw ApiException.notFound("Video tapılmadı");
+        return p;
     }
 
     /** One more view (the phone sends it once when the story is opened). Unknown or ended stories are ignored. */
@@ -134,25 +149,56 @@ public class AdStoryService {
         return get(id);
     }
 
+    /**
+     * The story's picture or video, told apart by the file's bytes. A picture replaces the picture and turns a video
+     * story back into a picture story, unless it is sent as the cover (then the video stays); a video replaces the
+     * video and keeps the picture as its cover. Either way the version goes up, so phones download the new file.
+     */
     @Transactional
-    public AdminView setImage(UUID id, MultipartFile file) {
+    public AdminView setMedia(UUID id, MultipartFile file, boolean cover) {
         tenant.requireSuperAdmin();
         AdminView s = get(id);
-        ReceiptStorage.Stored stored = files.store(file);
-        if (!stored.contentType().startsWith("image/")) {
-            throw ApiException.badRequest("INVALID_FILE_TYPE", "Yalnız PNG və ya JPG şəkil");
+        String oldVideo = videoFile(id);
+        AdMediaStorage.Media media = files.accept(file);
+        if (cover && media instanceof AdMediaStorage.Video vid) {
+            files.delete(vid.fileName());
+            throw ApiException.badRequest("INVALID_FILE_TYPE", "Örtük üçün şəkil seçin (JPG, PNG, WebP)");
         }
-        jdbc.sql("UPDATE ad_stories SET image = :i, image_type = :t, image_version = image_version + 1 WHERE id = :id")
-                .param("i", stored.content()).param("t", stored.contentType()).param("id", id).update();
-        audit.log(null, tenant.currentUserId(), "AD_STORY_IMAGE", "AD_STORY", id.toString(), s.title());
+        if (cover) {
+            AdMediaStorage.Picture pic = (AdMediaStorage.Picture) media;
+            jdbc.sql("UPDATE ad_stories SET image = :i, image_type = :t, image_version = image_version + 1 WHERE id = :id")
+                    .param("i", pic.content()).param("t", pic.contentType()).param("id", id).update();
+            audit.log(null, tenant.currentUserId(), "AD_STORY_IMAGE", "AD_STORY", id.toString(), s.title() + " (örtük)");
+            return get(id);
+        }
+        if (media instanceof AdMediaStorage.Picture pic) {
+            jdbc.sql("""
+                    UPDATE ad_stories SET image = :i, image_type = :t, video_file = NULL, video_size = NULL,
+                           image_version = image_version + 1 WHERE id = :id
+                    """)
+                    .param("i", pic.content()).param("t", pic.contentType()).param("id", id).update();
+            audit.log(null, tenant.currentUserId(), "AD_STORY_IMAGE", "AD_STORY", id.toString(), s.title());
+        } else if (media instanceof AdMediaStorage.Video vid) {
+            jdbc.sql("UPDATE ad_stories SET video_file = :f, video_size = :n, image_version = image_version + 1 WHERE id = :id")
+                    .param("f", vid.fileName()).param("n", vid.sizeBytes()).param("id", id).update();
+            audit.log(null, tenant.currentUserId(), "AD_STORY_VIDEO", "AD_STORY", id.toString(), s.title());
+        }
+        files.delete(oldVideo);
         return get(id);
+    }
+
+    private String videoFile(UUID id) {
+        return jdbc.sql("SELECT video_file FROM ad_stories WHERE id = :id").param("id", id)
+                .query(String.class).optional().orElse(null);
     }
 
     @Transactional
     public void delete(UUID id) {
         tenant.requireSuperAdmin();
         AdminView s = get(id);
+        String video = videoFile(id);
         jdbc.sql("DELETE FROM ad_stories WHERE id = :id").param("id", id).update();
+        files.delete(video);
         audit.log(null, tenant.currentUserId(), "AD_STORY_DELETED", "AD_STORY", id.toString(), s.title());
     }
 
@@ -204,7 +250,9 @@ public class AdStoryService {
     private AdminView admin(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
         return new AdminView(rs.getObject("id", UUID.class), rs.getString("title"), rs.getString("subtitle"),
                 rs.getString("button_label"), rs.getString("link_url"), rs.getString("whatsapp"),
-                rs.getString("image_type") != null, rs.getLong("image_version"), rs.getBoolean("active"),
+                rs.getString("image_type") != null, rs.getLong("image_version"),
+                rs.getString("video_file") != null ? "VIDEO" : "IMAGE", rs.getString("video_file") != null,
+                (Long) rs.getObject("video_size"), rs.getBoolean("active"),
                 rs.getObject("starts_on", LocalDate.class), rs.getObject("ends_on", LocalDate.class),
                 rs.getInt("sort_order"), rs.getInt("views"), rs.getInt("clicks"), rs.getBoolean("live"),
                 rs.getObject("created_at", OffsetDateTime.class));

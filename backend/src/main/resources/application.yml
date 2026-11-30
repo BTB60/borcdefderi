@@ -28,8 +28,9 @@ spring:
     locations: classpath:db/migration
   servlet:
     multipart:
-      max-file-size: 5MB
-      max-request-size: 6MB
+      # ad story videos are up to 30 MB; every other upload checks its own, smaller limit (5 MB)
+      max-file-size: 30MB
+      max-request-size: 31MB
   # Optional SMTP for "Şifrəni unutdum" e-mails. Leave MAIL_HOST empty to disable (admin-assisted recovery still works).
   mail:
     host: ${MAIL_HOST:}

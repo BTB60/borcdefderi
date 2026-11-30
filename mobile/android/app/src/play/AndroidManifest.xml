@@ -1,0 +1,6 @@
+<!-- Google Play build only (flutter build appbundle -P playStore=true): Play installs the updates, so the app must not
+     install APKs itself. This removes the permission the in-app (GitHub) updater needs. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>
+</manifest>

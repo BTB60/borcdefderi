@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<!-- Google Play graphics. Render one at a time with Chrome headless:
+     graphics.html#feature  → 1024x500 feature graphic
+     graphics.html#s1 … #s4 → 1080x1920 phone screenshots -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root { --navy:#0f1b3d; --app:#101C35; --gold:#e8b64c; --ag:#D6AD60; --muted:#5B6478; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Inter, system-ui, sans-serif; overflow: hidden; }
+  .view { display: none; position: relative; overflow: hidden; }
+  .glow { position: absolute; border-radius: 50%; filter: blur(80px); }
+
+  /* feature graphic */
+  #feature { width: 1024px; height: 500px; background: var(--navy); color: #fff; }
+  #feature .logo { position: absolute; left: 60px; top: 50px; width: 200px; background: #fff; border-radius: 26px; padding: 18px 22px; }
+  #feature .logo img { width: 100%; display: block; }
+  #feature h1 { position: absolute; left: 60px; top: 178px; width: 560px; font-size: 44px; line-height: 1.05; font-weight: 900; letter-spacing: -1.5px; }
+  #feature h1 span { color: var(--gold); }
+  #feature p { position: absolute; left: 60px; top: 330px; font-size: 24px; color: rgba(255,255,255,.8); font-weight: 600; }
+
+  /* screenshots */
+  .shot { width: 1080px; height: 1920px; background: var(--navy); color: #fff; }
+  .shot h1 { position: absolute; left: 80px; right: 80px; top: 110px; font-size: 78px; line-height: 1.04; font-weight: 900; letter-spacing: -2.5px; }
+  .shot h1 span { color: var(--gold); }
+  .shot .sub { position: absolute; left: 80px; right: 80px; top: 300px; font-size: 34px; color: rgba(255,255,255,.78); font-weight: 600; line-height: 1.3; }
+  .phone { position: absolute; left: 190px; top: 420px; width: 700px; height: 1460px; border-radius: 90px; background: #05080f; padding: 22px;
+           box-shadow: 0 40px 100px rgba(0,0,0,.55); }
+  .scr { width: 100%; height: 100%; border-radius: 70px; overflow: hidden; background: #F5F7FB; color: var(--app); position: relative; font-size: 28px; }
+  .hdr { background: var(--app); color: #fff; padding: 56px 40px 40px; border-radius: 0 0 46px 46px; }
+  .hdr h3 { font-size: 46px; font-weight: 800; }
+  .tabs { margin-top: 26px; display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; background: rgba(255,255,255,.08); padding: 8px; border-radius: 24px; }
+  .tabs span { height: 62px; display: grid; place-items: center; font-size: 24px; font-weight: 600; color: #C9D1E3; border-radius: 18px; }
+  .tabs .on { background: var(--ag); color: var(--app); font-weight: 800; }
+  .lab { margin-top: 26px; font-size: 22px; color: #AEB8CF; }
+  .big { font-size: 68px; font-weight: 800; color: var(--ag); letter-spacing: -2px; margin-top: 4px; }
+  .pills { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .pills span { font-size: 20px; font-weight: 600; padding: 10px 16px; border-radius: 99px; background: rgba(255,255,255,.1); }
+  .pills .late { background: rgba(239,83,80,.25); color: #FFD7D2; }
+  .rows { padding: 26px; display: grid; gap: 16px; }
+  .row { background: #fff; border: 2px solid #E8ECF3; border-radius: 30px; padding: 22px 24px; }
+  .row .l { display: flex; align-items: center; gap: 18px; }
+  .av { width: 70px; height: 70px; border-radius: 22px; display: grid; place-items: center; font-weight: 800; font-size: 24px; flex: none; }
+  .nm { flex: 1; }
+  .nm b { display: block; font-size: 27px; }
+  .nm small { display: block; font-size: 20px; color: var(--muted); margin-top: 4px; }
+  .am { text-align: right; }
+  .am b { display: block; font-size: 27px; font-weight: 800; }
+  .am span { display: inline-block; margin-top: 6px; font-size: 18px; font-weight: 700; padding: 5px 12px; border-radius: 99px; }
+  .bar { margin-top: 16px; height: 9px; border-radius: 99px; background: #EEF1F6; overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 99px; }
+  .btn { position: absolute; left: 26px; right: 26px; bottom: 36px; height: 100px; border-radius: 30px; background: var(--ag); color: var(--app);
+         display: grid; place-items: center; font-size: 32px; font-weight: 800; }
+  .qa { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; padding: 26px 26px 0; }
+  .qa div { background: #fff; border: 2px solid #E8ECF3; border-radius: 26px; height: 130px; display: grid; place-items: center; align-content: center; gap: 10px; font-size: 20px; font-weight: 700; }
+  .qa i { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; font-style: normal; font-size: 28px; }
+  .card { margin: 20px 26px 0; background: #fff; border: 2px solid #E8ECF3; border-radius: 30px; padding: 10px 26px; }
+  .card .r { display: flex; gap: 16px; padding: 20px 0; border-bottom: 2px solid #EEF1F6; align-items: center; }
+  .card .r:last-child { border-bottom: 0; }
+  .d { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; font-size: 26px; font-weight: 900; flex: none; }
+  .t { flex: 1; } .t b { display: block; font-size: 25px; } .t small { font-size: 19px; color: var(--muted); }
+  .m { font-size: 25px; font-weight: 800; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 50px 50px 0 0; padding: 26px 34px 40px; box-shadow: 0 -20px 60px rgba(0,0,0,.25); }
+  .handle { width: 80px; height: 8px; border-radius: 99px; background: #D5DAE4; margin: 0 auto 26px; }
+  .amt { border: 4px solid var(--ag); border-radius: 34px; padding: 26px; text-align: center; }
+  .amt small { font-size: 22px; color: var(--muted); font-weight: 600; }
+  .amt b { display: block; font-size: 84px; font-weight: 800; letter-spacing: -2px; margin-top: 6px; }
+  .quick { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-top: 18px; }
+  .quick span { height: 64px; border-radius: 20px; border: 2px solid #E3E7EF; display: grid; place-items: center; font-size: 21px; font-weight: 700; }
+  .quick .on { background: var(--app); color: #fff; border-color: var(--app); }
+  .meth { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-top: 24px; }
+  .meth span { height: 120px; border-radius: 26px; border: 2px solid #E3E7EF; display: grid; place-items: center; align-content: center; gap: 8px; font-size: 22px; font-weight: 700; }
+  .meth .on { background: var(--app); color: #fff; border-color: var(--app); }
+  .after { margin-top: 24px; background: #F5F7FB; border-radius: 24px; padding: 24px; display: flex; justify-content: space-between; font-size: 25px; }
+  .go { margin-top: 24px; height: 104px; border-radius: 30px; background: var(--app); color: #fff; display: grid; place-items: center; font-size: 30px; font-weight: 800; }
+  .wa { margin: 26px; background: #fff; border-radius: 34px 34px 34px 8px; padding: 30px; box-shadow: 0 10px 30px rgba(15,27,61,.12); }
+  .wa .h { color: #128C7E; font-weight: 800; font-size: 26px; }
+  .wa p { margin-top: 14px; font-size: 27px; line-height: 1.4; color: #1f2c3a; }
+</style>
+</head>
+<body>
+<!-- feature graphic -->
+<div class="view" id="feature">
+  <div class="glow" style="width:520px;height:520px;background:rgba(16,180,230,.30);top:-220px;right:-160px"></div>
+  <div class="glow" style="width:440px;height:440px;background:rgba(232,182,76,.22);bottom:-240px;left:280px"></div>
+  <div class="logo"><img src="logo.png" alt=""></div>
+  <h1>Borc, satış, anbar və kassa — <span>bir proqramda.</span></h1>
+  <p>Mağazanız cibinizdə · Azərbaycan dilində</p>
+  <div style="position:absolute;right:60px;top:60px;width:330px;height:470px;border-radius:44px;background:#05080f;padding:10px;transform:rotate(4deg);box-shadow:0 30px 60px rgba(0,0,0,.5)">
+    <div style="width:100%;height:100%;border-radius:36px;overflow:hidden;background:#F5F7FB">
+      <div style="background:#101C35;padding:24px 18px 18px;border-radius:0 0 22px 22px;color:#fff">
+        <div style="font-size:20px;font-weight:800">Borclar</div>
+        <div style="margin-top:12px;font-size:10px;color:#AEB8CF">Ümumi qalıq</div>
+        <div style="font-size:30px;font-weight:800;color:#D6AD60">4 820,50 ₼</div>
+        <div style="margin-top:8px;display:flex;gap:5px"><span style="font-size:9px;padding:4px 7px;border-radius:99px;background:rgba(255,255,255,.1)">38 qeyd</span><span style="font-size:9px;padding:4px 7px;border-radius:99px;background:rgba(239,83,80,.25);color:#FFD7D2">6 gecikmiş</span></div>
+      </div>
+      <div style="padding:10px;display:grid;gap:7px;color:#101C35">
+        <div style="background:#fff;border:1px solid #E8ECF3;border-radius:14px;padding:10px;font-size:12px;display:flex;justify-content:space-between"><b>Elvin M.</b><b style="color:#B42318">245,00 ₼</b></div>
+        <div style="background:#fff;border:1px solid #E8ECF3;border-radius:14px;padding:10px;font-size:12px;display:flex;justify-content:space-between"><b>Səbinə Q.</b><b>180,00 ₼</b></div>
+        <div style="background:#fff;border:1px solid #E8ECF3;border-radius:14px;padding:10px;font-size:12px;display:flex;justify-content:space-between"><b>Rauf H.</b><b>92,40 ₼</b></div>
+        <div style="background:#fff;border:1px solid #E8ECF3;border-radius:14px;padding:10px;font-size:12px;display:flex;justify-content:space-between"><b>Kamran İ.</b><b style="color:#1F7A3A">0,00 ₼</b></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 1: debts list -->
+<div class="view shot" id="s1">
+  <div class="glow" style="width:700px;height:700px;background:rgba(16,180,230,.25);top:-300px;right:-260px"></div>
+  <h1>Kim nə qədər borcludur — <span>bir baxışda</span></h1>
+  <div class="sub">Müştəri borcları, alacaqlar və öz borclarınız bir ekranda.</div>
+  <div class="phone"><div class="scr">
+    <div class="hdr"><h3>Borclar</h3>
+      <div class="tabs"><span class="on">Müştərilər</span><span>Alacaq</span><span>Borcumuz</span></div>
+      <div class="lab">Ümumi qalıq · müştərilər bizə borcludur</div>
+      <div class="big">4 820,50 ₼</div>
+      <div class="pills"><span>Ödənilib 12 340,00 ₼</span><span>38 qeyd</span><span class="late">6 gecikmiş</span></div>
+    </div>
+    <div class="rows">
+      <div class="row"><div class="l"><div class="av" style="background:#EAF0FF;color:#2B4C9B">EM</div><div class="nm"><b>Elvin Məmmədov</b><small>01.11 · 2 kisə un</small></div><div class="am"><b style="color:#B42318">245,00 ₼</b><span style="background:#FFF1F0;color:#B42318">9 gün gecikir</span></div></div><div class="bar"><i style="width:39%;background:#E5534B"></i></div></div>
+      <div class="row"><div class="l"><div class="av" style="background:#FFF4E0;color:#8A5300">SQ</div><div class="nm"><b>Səbinə Quliyeva</b><small>12.11 · Paltar</small></div><div class="am"><b>180,00 ₼</b><span style="background:#FFF4E0;color:#9A5B00">Qismən</span></div></div><div class="bar"><i style="width:55%;background:#D6AD60"></i></div></div>
+      <div class="row"><div class="l"><div class="av" style="background:#E7F6EC;color:#1F7A3A">RH</div><div class="nm"><b>Rauf Həsənov</b><small>18.11 · Ərzaq</small></div><div class="am"><b>92,40 ₼</b><span style="background:#EEF1F6;color:#3B4560">Açıq</span></div></div><div class="bar"><i style="width:4%;background:#D6AD60"></i></div></div>
+      <div class="row"><div class="l"><div class="av" style="background:#F3E8FF;color:#6B2FA8">Kİ</div><div class="nm"><b>Kamran İsmayılov</b><small>25.11 · Məişət əşyası</small></div><div class="am"><b style="color:#1F7A3A">0,00 ₼</b><span style="background:#E7F6EC;color:#1F7A3A">Ödənilib</span></div></div><div class="bar"><i style="width:100%;background:#2E9E55"></i></div></div>
+    </div>
+  </div></div>
+</div>
+
+<!-- 2: debt card -->
+<div class="view shot" id="s2">
+  <div class="glow" style="width:700px;height:700px;background:rgba(232,182,76,.22);top:-300px;left:-260px"></div>
+  <h1>Hər borcun <span>tarixçəsi</span> bir kartda</h1>
+  <div class="sub">Nə yazılıb, nə ödənilib, nə qalıb — hamısı qeyddə.</div>
+  <div class="phone"><div class="scr">
+    <div class="hdr"><h3 style="font-size:36px">Elvin Məmmədov</h3><div class="lab" style="margin-top:6px">Qalıq borc</div><div class="big">245,00 ₼</div>
+      <div class="bar" style="background:rgba(255,255,255,.12);height:14px"><i style="width:39%;background:#D6AD60"></i></div>
+      <div class="pills"><span>Ödənilib 155,00 ₼</span><span class="late">9 gün gecikir</span></div></div>
+    <div class="qa"><div><i style="background:#EAF0FF">📞</i>Zəng</div><div><i style="background:#E7F6EC">💬</i>WhatsApp</div><div><i style="background:#FFF1F0;color:#B42318">＋</i>Borc artır</div><div><i style="background:#F3F4F7">✏️</i>Redaktə</div></div>
+    <div class="card">
+      <div class="r"><div class="d" style="background:#E7F6EC;color:#1F7A3A">↓</div><div class="t"><b>Nağd ödəniş</b><small>28.11, 14:20 · qalıq 245,00</small></div><div class="m" style="color:#1F7A3A">−100,00 ₼</div></div>
+      <div class="r"><div class="d" style="background:#FFF1F0;color:#B42318">↑</div><div class="t"><b>Borc artırıldı</b><small>15.11, 10:12 · qalıq 345,00</small></div><div class="m" style="color:#B42318">+120,00 ₼</div></div>
+      <div class="r"><div class="d" style="background:#E7F6EC;color:#1F7A3A">↓</div><div class="t"><b>Kart ödənişi</b><small>05.11, 09:30 · qalıq 225,00</small></div><div class="m" style="color:#1F7A3A">−55,00 ₼</div></div>
+      <div class="r"><div class="d" style="background:#FFF1F0;color:#B42318">↑</div><div class="t"><b>Borc yaradıldı</b><small>01.11, 12:00 · qalıq 280,00</small></div><div class="m" style="color:#B42318">280,00 ₼</div></div>
+    </div>
+    <div class="btn">Ödəniş qəbul et</div>
+  </div></div>
+</div>
+
+<!-- 3: payment -->
+<div class="view shot" id="s3">
+  <div class="glow" style="width:700px;height:700px;background:rgba(16,180,230,.25);bottom:-300px;right:-260px"></div>
+  <h1>Ödənişi <span>saniyələrdə</span> qəbul edin</h1>
+  <div class="sub">Nağd, kart, köçürmə — qalıq dərhal yenilənir, çek müştəriyə gedir.</div>
+  <div class="phone"><div class="scr" style="background:#101C35">
+    <div class="sheet">
+      <div class="handle"></div>
+      <div style="font-size:38px;font-weight:800">Ödəniş qəbul et</div>
+      <div style="font-size:22px;color:#5B6478;margin:6px 0 24px">Elvin Məmmədov · qalıq 245,00 ₼</div>
+      <div class="amt"><small>Məbləğ</small><b>100,00 ₼</b>
+        <div class="quick"><span>Tam qalıq</span><span>Yarısı</span><span>50</span><span class="on">100</span></div></div>
+      <div class="meth"><span class="on">💵<br>Nağd</span><span>💳<br>Kart</span><span>🔁<br>Köçürmə</span><span>⋯<br>Digər</span></div>
+      <div class="after"><span style="color:#5B6478">Ödənişdən sonra qalıq</span><b style="color:#1F7A3A">145,00 ₼</b></div>
+      <div class="go">Ödənişi qeydə al · 100,00 ₼</div>
+    </div>
+  </div></div>
+</div>
+
+<!-- 4: reminder -->
+<div class="view shot" id="s4">
+  <div class="glow" style="width:700px;height:700px;background:rgba(37,211,102,.20);top:-300px;right:-260px"></div>
+  <h1>Xatırlatma — <span>bir toxunuşla</span></h1>
+  <div class="sub">Hazır mesaj WhatsApp və ya SMS ilə gedir. Utanmaq lazım deyil.</div>
+  <div class="phone"><div class="scr" style="background:#E5DDD5">
+    <div style="background:#075E54;color:#fff;padding:60px 36px 30px;font-size:34px;font-weight:700">Elvin Məmmədov</div>
+    <div class="wa"><div class="h">Borc xatırlatması</div>
+      <p>Hörmətli Elvin, mağazamıza qalıq borcunuz <b>245,00 ₼</b> təşkil edir. Son ödəmə tarixi: 20.11.2026. Təşəkkür edirik!</p>
+      <div style="text-align:right;font-size:20px;color:#8696a0;margin-top:10px">14:32 ✓✓</div></div>
+    <div class="wa" style="margin-left:180px;border-radius:34px 34px 8px 34px;background:#DCF8C6"><p>Salam, sabah gəlib ödəyəcəm 🙏</p>
+      <div style="text-align:right;font-size:20px;color:#8696a0;margin-top:10px">14:40</div></div>
+  </div></div>
+</div>
+
+<script>
+  const id = (location.hash || '#feature').slice(1);
+  document.getElementById(id).style.display = 'block';
+</script>
+</body>
+</html>

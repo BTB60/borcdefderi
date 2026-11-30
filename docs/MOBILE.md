@@ -50,6 +50,8 @@ flutter build apk --release --dart-define=API_URL=https://api.hesabpro.cloud
 # nəticə: build/app/outputs/flutter-apk/app-release.apk
 ```
 
+Google Play üçün (`.aab`, öz yeniləyicisi və `REQUEST_INSTALL_PACKAGES` olmadan): bax `docs/GOOGLE_PLAY.md`.
+
 OneDrive qovluğunda Gradle bəzən `not a regular file` xətası verir — onda `mobile/build` qovluğunu silib yenidən yığın.
 
 ### İmza açarı (APK yeniləməsi üçün vacib)

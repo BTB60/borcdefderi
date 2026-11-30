@@ -197,6 +197,10 @@ export default function Home() {
 
       <footer className="bg-navy-900 py-6 text-center text-xs text-white/50">
         © {new Date().getFullYear()} HesabPro · Borc, satış, anbar və kassa proqramı
+        <div className="mt-2 flex justify-center gap-4">
+          <Link href="/mexfilik" className="underline hover:text-white">Məxfilik siyasəti</Link>
+          <Link href="/hesabi-sil" className="underline hover:text-white">Hesabın silinməsi</Link>
+        </div>
       </footer>
     </div>
   );

@@ -13,6 +13,10 @@ val keystoreProperties = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
+// Google Play build: `flutter build appbundle -P playStore=true --dart-define=PLAY_STORE=true`. Drops the
+// REQUEST_INSTALL_PACKAGES permission of the in-app updater (src/play/AndroidManifest.xml); Play updates the app itself.
+val playStore = (project.findProperty("playStore") as String?) == "true"
+
 android {
     namespace = "az.borcdefteri.borcdefteri_mobile"
     compileSdk = flutter.compileSdkVersion
@@ -49,6 +53,10 @@ android {
                 keyPassword = keystoreProperties.getProperty("keyPassword")
             }
         }
+    }
+
+    if (playStore) {
+        sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
     }
 
     buildTypes {

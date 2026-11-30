@@ -1,0 +1,67 @@
+name: Mobile Google Play bundle
+
+# Builds the Google Play version of the app (an .aab, signed with the same upload key as the APK) when started by hand
+# from the Actions tab. The bundle is kept as a run artifact; upload it in Play Console. The Play build has no in-app
+# updater and no REQUEST_INSTALL_PACKAGES permission (Play updates the app itself).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.47.9"
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - name: Upload signing key
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing - Google Play needs a bundle signed with the upload key"
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+          {
+            echo "storeFile=upload-keystore.jks"
+            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            echo "keyAlias=${ANDROID_KEY_ALIAS:-hesabpro}"
+            echo "keyPassword=$ANDROID_KEYSTORE_PASSWORD"
+          } > android/key.properties
+      # Play needs a higher versionCode for every upload: 10000 + run number keeps it above the GitHub APK builds.
+      - run: >
+          flutter build appbundle --release
+          --build-name=1.0.${{ github.run_number }}
+          --build-number=$((10000 + ${{ github.run_number }}))
+          --dart-define=API_URL=https://api.hesabpro.cloud
+          --dart-define=PLAY_STORE=true
+          -P playStore=true
+      - name: Check the Play manifest has no install permission
+        run: |
+          unzip -p build/app/outputs/bundle/release/app-release.aab base/manifest/AndroidManifest.xml > manifest.pb
+          if grep -a -q REQUEST_INSTALL_PACKAGES manifest.pb; then
+            echo "::error::REQUEST_INSTALL_PACKAGES is still in the Play bundle"; exit 1
+          fi
+      - run: cp build/app/outputs/bundle/release/app-release.aab HesabPro-play-1.0.${{ github.run_number }}.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HesabPro-play-aab
+          path: mobile/HesabPro-play-*.aab

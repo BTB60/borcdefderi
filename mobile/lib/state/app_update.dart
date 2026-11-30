@@ -21,7 +21,10 @@ class AppUpdate {
   static const _channel = MethodChannel('hesabpro/update');
   static const _release = 'https://api.github.com/repos/BTB60/borcdefderi/releases/tags/mobile-latest';
 
-  static bool get supported => !kIsWeb && Platform.isAndroid && !kDebugMode;
+  /// Google Play build (--dart-define=PLAY_STORE=true): Play updates the app, so no own updater (Play policy).
+  static const playStore = bool.fromEnvironment('PLAY_STORE');
+
+  static bool get supported => !kIsWeb && Platform.isAndroid && !kDebugMode && !playStore;
 
   /// The newer version, or null when this one is the latest (or we cannot tell).
   static Future<AppUpdateInfo?> check() async {

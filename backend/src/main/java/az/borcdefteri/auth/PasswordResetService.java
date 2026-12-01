@@ -218,6 +218,8 @@ public class PasswordResetService {
                 UPDATE users SET password_hash = :h, password_changed_at = now(), must_change_password = :must
                 WHERE id = :id
                 """).param("h", passwordEncoder.encode(password)).param("must", mustChange).param("id", userId).update();
+        // a new password lifts a login lock (LoginThrottle)
+        jdbc.sql("DELETE FROM login_throttle WHERE email = (SELECT email FROM users WHERE id = :id)").param("id", userId).update();
     }
 
     private void closeRequests(UUID userId, UUID actor) {

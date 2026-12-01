@@ -6,6 +6,7 @@ import '../format.dart';
 import '../state/session.dart';
 import '../theme.dart';
 import '../whatsapp.dart';
+import '../phone.dart';
 import 'common.dart';
 
 class Employee {
@@ -170,7 +171,6 @@ class _EmployeeFormState extends State<_EmployeeForm> {
 
   bool get _isNew => widget.employee == null;
 
-  static final _phonePattern = RegExp(r'^[+0-9 ()-]{0,30}$');
   static final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
   @override
@@ -195,7 +195,7 @@ class _EmployeeFormState extends State<_EmployeeForm> {
           'fullName': _name.text.trim(),
           'email': _email.text.trim(),
           'password': _password.text,
-          'phone': _phone.text.trim().isEmpty ? null : _phone.text.trim(),
+          'phone': storedPhone(_phone.text),
           'permissions': perms,
           'jobTitle': _job,
         });
@@ -307,8 +307,9 @@ class _EmployeeFormState extends State<_EmployeeForm> {
           TextFormField(
             controller: _phone,
             keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: 'Telefon (istəyə bağlı)'),
-            validator: (v) => _phonePattern.hasMatch((v ?? '').trim()) ? null : 'Telefon nömrəsi düzgün deyil',
+            inputFormatters: azPhoneFormatters,
+            decoration: azPhoneDecoration('Telefon (istəyə bağlı)'),
+            validator: validateAzPhone,
           ),
           const SizedBox(height: 14),
           TextFormField(

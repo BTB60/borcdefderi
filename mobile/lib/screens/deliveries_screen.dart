@@ -5,6 +5,7 @@ import '../format.dart';
 import '../state/session.dart';
 import '../theme.dart';
 import '../whatsapp.dart';
+import '../phone.dart';
 import 'common.dart';
 
 double _n(Object? v) => (v as num?)?.toDouble() ?? 0;
@@ -308,7 +309,7 @@ class _DeliverySheetState extends State<_DeliverySheet> {
       } else {
         await api.post('/api/deliveries', {
           'recipientName': _name.text.trim(),
-          'recipientPhone': _phone.text.trim(),
+          'recipientPhone': storedPhone(_phone.text) ?? '',
           'address': _address.text.trim(),
           'note': _note.text.trim().isEmpty ? null : _note.text.trim(),
           'collectAmount': double.tryParse(_collect.text.trim().replaceAll(',', '.')) ?? 0,
@@ -337,7 +338,7 @@ class _DeliverySheetState extends State<_DeliverySheet> {
       if (isNew) ...[
         TextField(controller: _name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Alıcının adı *')),
         gap,
-        TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Telefon *', hintText: '050 123 45 67')),
+        TextField(controller: _phone, keyboardType: TextInputType.phone, inputFormatters: azPhoneFormatters, decoration: azPhoneDecoration('Telefon *')),
         gap,
         TextField(controller: _address, minLines: 1, maxLines: 3, decoration: const InputDecoration(labelText: 'Ünvan *')),
         gap,

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Avatar } from "@/components/Avatar";
 import { Alert, Button, Card, Field, Input, PageHeader, Spinner, useConfirm } from "@/components/ui";
+import { PhoneInput } from "@/components/PhoneInput";
 import { ApiError, api, download, postForFile } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { SetPinModal } from "@/components/sales/SetPin";
@@ -185,7 +186,7 @@ function PersonalCard({ profile, onChange }: { profile: Profile; onChange: (p: P
             <Input required maxLength={150} value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} autoComplete="name" />
           </Field>
           <Field label="Telefon" error={fields.phone}>
-            <Input maxLength={30} inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+994 50 123 45 67" autoComplete="tel" />
+            <PhoneInput value={form.phone} onChange={(phone) => setForm({ ...form, phone })} />
           </Field>
         </div>
         <Field label="E-poçt (giriş adı)" error={fields.email} hint={emailChanged ? "E-poçtu dəyişmək üçün cari şifrənizi daxil edin" : undefined}>
@@ -232,7 +233,7 @@ function StoreCard({ profile, onChange }: { profile: Profile; onChange: (p: Prof
             <Input required maxLength={150} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </Field>
           <Field label="Mağazanın telefonu">
-            <Input maxLength={30} inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            <PhoneInput value={form.phone} onChange={(phone) => setForm({ ...form, phone })} />
           </Field>
         </div>
         <Field label="Ünvan">

@@ -6,6 +6,7 @@ import '../api/api_client.dart';
 import '../models/models.dart';
 import '../state/session.dart';
 import '../theme.dart';
+import '../phone.dart';
 import 'common.dart';
 
 /// Downloaded profile pictures by version, so every [UserAvatar] shares one download.
@@ -142,11 +143,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _profile = p;
       _error = null;
       _fullName.text = p.fullName;
-      _phone.text = p.phone ?? '';
+      _phone.text = phoneLocalText(p.phone);
       _email.text = p.email;
       _emailPassword.clear();
       _storeName.text = p.storeName ?? '';
-      _storePhone.text = p.storePhone ?? '';
+      _storePhone.text = phoneLocalText(p.storePhone);
       _storeAddress.text = p.storeAddress ?? '';
     });
   }
@@ -221,7 +222,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _savePersonal() => _run(() async {
         final body = <String, dynamic>{
           'fullName': _fullName.text.trim(),
-          'phone': _phone.text.trim().isEmpty ? null : _phone.text.trim(),
+          'phone': storedPhone(_phone.text),
           if (_emailChanged) 'email': _email.text.trim(),
           if (_emailChanged) 'currentPassword': _emailPassword.text,
         };
@@ -231,7 +232,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _saveStore() => _run(() async {
         _fill(Profile.fromJson(await _api.put('/api/profile/store', {
           'name': _storeName.text.trim(),
-          'phone': _storePhone.text.trim().isEmpty ? null : _storePhone.text.trim(),
+          'phone': storedPhone(_storePhone.text),
           'address': _storeAddress.text.trim().isEmpty ? null : _storeAddress.text.trim(),
         }) as Map<String, dynamic>));
       }, 'Mağaza məlumatları yadda saxlanıldı');
@@ -345,7 +346,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 _section('Şəxsi məlumatlar', [
                   TextField(controller: _fullName, decoration: const InputDecoration(labelText: 'Ad, soyad')),
                   const SizedBox(height: 12),
-                  TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Telefon')),
+                  TextField(controller: _phone, keyboardType: TextInputType.phone, inputFormatters: azPhoneFormatters, decoration: azPhoneDecoration('Telefon')),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _email,
@@ -368,7 +369,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   _section('Mağaza məlumatları', [
                     TextField(controller: _storeName, decoration: const InputDecoration(labelText: 'Mağazanın adı')),
                     const SizedBox(height: 12),
-                    TextField(controller: _storePhone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mağazanın telefonu')),
+                    TextField(controller: _storePhone, keyboardType: TextInputType.phone, inputFormatters: azPhoneFormatters, decoration: azPhoneDecoration('Mağazanın telefonu')),
                     const SizedBox(height: 12),
                     TextField(controller: _storeAddress, decoration: const InputDecoration(labelText: 'Ünvan')),
                     const SizedBox(height: 12),

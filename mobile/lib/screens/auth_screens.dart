@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/api_client.dart';
 import '../state/session.dart';
 import '../theme.dart';
+import '../phone.dart';
 import 'common.dart';
 import 'password_screens.dart';
 
@@ -48,7 +49,7 @@ class _AuthScreenState extends State<AuthScreen> {
           password: _password.text,
           fullName: _fullName.text.trim(),
           storeName: _storeName.text.trim(),
-          storePhone: _storePhone.text.trim(),
+          storePhone: storedPhone(_storePhone.text) ?? '',
         );
       } else {
         try {
@@ -144,7 +145,9 @@ class _AuthScreenState extends State<AuthScreen> {
                       TextFormField(
                         controller: _storePhone,
                         keyboardType: TextInputType.phone,
-                        decoration: const InputDecoration(labelText: 'Mağazanın telefonu (istəyə bağlı)'),
+                        inputFormatters: azPhoneFormatters,
+                        decoration: azPhoneDecoration('Mağazanın telefonu (istəyə bağlı)'),
+                        validator: validateAzPhone,
                       ),
                       const SizedBox(height: 14),
                     ],

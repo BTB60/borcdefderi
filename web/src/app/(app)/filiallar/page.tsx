@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Table, Td, Th } from "@/components/ui";
+import { PhoneInput } from "@/components/PhoneInput";
 import { switchBranch, type Branch } from "@/components/BranchSwitcher";
 import { ApiError, api } from "@/lib/api";
 import { formatDate, formatMoney, todayBaku } from "@/lib/format";
@@ -113,7 +114,7 @@ function NewBranch({ onDone }: { onDone: (b: Branch) => void }) {
       <Field label="Filialın adı"><Input required minLength={2} maxLength={150} value={name} onChange={(e) => setName(e.target.value)} placeholder="məs. Yasamal filialı" /></Field>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Ünvan"><Input value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
-        <Field label="Telefon"><Input value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+        <Field label="Telefon"><PhoneInput value={phone} onChange={setPhone} /></Field>
       </div>
       <p className="text-xs text-slate-500">Hər filialın öz malları, anbarı, kassası, müştəriləri və abunəsi olur. Malları buradan “Mal göndər” ilə köçürə bilərsiniz.</p>
       <div className="flex gap-2"><Button type="submit" variant="gold" disabled={busy}>Filial aç</Button><Button variant="ghost" onClick={() => setOpen(false)}>Ləğv et</Button></div>

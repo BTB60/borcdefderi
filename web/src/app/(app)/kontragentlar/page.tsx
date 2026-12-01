@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { Alert, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Spinner, Table, Td, Th } from "@/components/ui";
+import { PhoneInput } from "@/components/PhoneInput";
 import { AccountModal } from "@/components/debts/AccountModals";
 import { ApiError, api, download } from "@/lib/api";
 import { PartyImportModal } from "@/components/PartyImportModal";
@@ -208,7 +209,7 @@ function PartyModal({ tab, party, onClose, onSaved }: { tab: Tab; party: Party |
           <Input required maxLength={150} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </Field>
         <Field label="Telefon" error={errors.phone}>
-          <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+994 50 000 00 00" />
+          <PhoneInput value={form.phone} onChange={(phone) => setForm({ ...form, phone })} />
         </Field>
         <Field label="Qeyd">
           <Input maxLength={1000} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />

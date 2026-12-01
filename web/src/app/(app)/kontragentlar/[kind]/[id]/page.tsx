@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Select, Spinner, StatCard, Table, Td, Textarea, Th } from "@/components/ui";
+import { PhoneInput } from "@/components/PhoneInput";
 import { AccountModal, DIRECTION_LABEL } from "@/components/debts/AccountModals";
 import { HistoryModal, WhatsAppIcon } from "@/components/debts/DebtModals";
 import { InstallmentCard } from "@/components/debts/Installments";
@@ -469,7 +470,7 @@ function EditPartyModal({ base, party, isCustomer, onClose, onSaved }: { base: s
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
       <form id="edit-party" onSubmit={submit} className="space-y-4">
         <Field label={isCustomer ? "Ad, soyad" : "Şirkət adı"} error={errors.name}><Input required maxLength={150} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-        <Field label="Telefon" error={errors.phone}><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+994 50 000 00 00" /></Field>
+        <Field label="Telefon" error={errors.phone}><PhoneInput value={form.phone} onChange={(phone) => setForm({ ...form, phone })} /></Field>
         <Field label="Qeyd"><Input maxLength={1000} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></Field>
       </form>
     </Modal>

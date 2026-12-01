@@ -45,6 +45,42 @@ class AuthSecurityTest extends IntegrationTestBase {
     }
 
     @Test
+    void tooManyWrongPasswordsLockTheAccountEvenForTheRightPassword() throws Exception {
+        String email = uniqueEmail("lock");
+        postRaw("/api/auth/register", Map.of("email", email, "password", OWNER_PASSWORD,
+                "fullName", "Lock", "storeName", "Lock Store")).andExpect(status().isCreated());
+        for (int i = 0; i < 10; i++) {
+            postRaw("/api/auth/login", Map.of("email", email, "password", "WrongPassword#" + i))
+                    .andExpect(status().isUnauthorized());
+        }
+        postRaw("/api/auth/login", Map.of("email", email, "password", OWNER_PASSWORD))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error", is("ACCOUNT_LOCKED")));
+        // e-mails that do not exist are locked the same way (no hint which accounts exist)
+        String ghost = uniqueEmail("ghost");
+        for (int i = 0; i < 10; i++) {
+            postRaw("/api/auth/login", Map.of("email", ghost, "password", "WrongPassword#" + i))
+                    .andExpect(status().isUnauthorized());
+        }
+        postRaw("/api/auth/login", Map.of("email", ghost, "password", "WrongPassword#x"))
+                .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void successfulLoginResetsTheWrongPasswordCount() throws Exception {
+        String email = uniqueEmail("unlock");
+        postRaw("/api/auth/register", Map.of("email", email, "password", OWNER_PASSWORD,
+                "fullName", "Unlock", "storeName", "Unlock Store")).andExpect(status().isCreated());
+        for (int round = 0; round < 2; round++) {
+            for (int i = 0; i < 9; i++) {
+                postRaw("/api/auth/login", Map.of("email", email, "password", "WrongPassword#" + i))
+                        .andExpect(status().isUnauthorized());
+            }
+            postRaw("/api/auth/login", Map.of("email", email, "password", OWNER_PASSWORD)).andExpect(status().isOk());
+        }
+    }
+
+    @Test
     void weakPasswordFailsValidation() throws Exception {
         postRaw("/api/auth/register", Map.of("email", uniqueEmail("weak"), "password", "short",
                 "fullName", "Weak", "storeName", "Weak Store"))

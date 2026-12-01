@@ -29,10 +29,12 @@ public class AuthService {
     private final SubscriptionService subscriptions;
     private final TwoFactorService twoFactor;
     private final az.borcdefteri.subscriptions.PromoService promos;
+    private final LoginThrottle throttle;
 
     public AuthService(JdbcClient jdbc, PasswordEncoder passwordEncoder, JwtService jwtService,
                        AuditService audit, TenantService tenant, SubscriptionService subscriptions, TwoFactorService twoFactor,
-                       az.borcdefteri.subscriptions.PromoService promos) {
+                       az.borcdefteri.subscriptions.PromoService promos, LoginThrottle throttle) {
+        this.throttle = throttle;
         this.twoFactor = twoFactor;
         this.promos = promos;
         this.jdbc = jdbc;
@@ -83,6 +85,7 @@ public class AuthService {
     @Transactional
     public AuthResponse login(LoginRequest req) {
         String email = normalizeEmail(req.email());
+        throttle.requireNotLocked(email); // per-account lock after too many wrong passwords, from any IP
         record Creds(UUID id, String hash, boolean enabled, String platformRole) {}
         Creds creds = jdbc.sql("SELECT id, password_hash, enabled, platform_role FROM users WHERE email = :email")
                 .param("email", email)
@@ -94,8 +97,10 @@ public class AuthService {
         // Unknown accounts still run one BCrypt check so response time does not reveal which e-mails exist.
         boolean ok = usable && passwordEncoder.matches(req.password(), creds != null ? creds.hash() : dummyHash());
         if (creds == null || !ok) {
+            throttle.recordFailure(email);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "E-poçt və ya şifrə yanlışdır");
         }
+        throttle.clear(email);
         if (!creds.enabled()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "ACCOUNT_DISABLED", "Hesab deaktiv edilib");
         }

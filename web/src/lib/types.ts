@@ -372,6 +372,8 @@ export interface SubscriptionRecord {
   reviewedByName: string | null;
   /** The main store's name when the request is for a branch (filial). */
   branchOfName?: string | null;
+  /** A free trial period (no payment, no PDF receipt). */
+  trial?: boolean;
 }
 
 /** Sections a package may leave out: every menu section except the subscription page. */

@@ -171,4 +171,17 @@ class AdminToolsTest extends IntegrationTestBase {
         assertThat(sales).isNotNull();
         assertThat(sales.get("stores").asLong()).isPositive();
     }
+
+    @Test
+    void anApprovedPaymentHasAPdfReceipt() throws Exception {
+        String owner = register("Qəbzli Mağaza P1");
+        java.util.UUID sub = activateSubscription(owner, "MONTHLY");
+        byte[] pdf = get(owner, "/api/subscriptions/" + sub + "/invoice").andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        assertThat(new String(pdf, 0, 5, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+        get(adminToken(), "/api/admin/subscriptions/" + sub + "/invoice").andExpect(status().isOk());
+        // another store cannot download it
+        String other = register("Başqa Mağaza P1");
+        get(other, "/api/subscriptions/" + sub + "/invoice").andExpect(status().isNotFound());
+    }
 }

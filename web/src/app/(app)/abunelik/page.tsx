@@ -135,6 +135,11 @@ export default function SubscriptionPage() {
                     Çekə bax →
                   </button>
                 )}
+                {(h.status === "ACTIVE" || h.status === "EXPIRED") && !h.trial && (
+                  <button onClick={() => openProtected(`/api/subscriptions/${h.id}/invoice`).catch((e) => setError(e.message))} className="ml-3 mt-2 text-xs font-medium text-navy-700 hover:text-gold-600">
+                    Qəbz (PDF) ↓
+                  </button>
+                )}
               </li>
             ))}
           </ul>

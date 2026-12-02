@@ -206,6 +206,9 @@ function RequestModal({ sub, onClose, onDone, onError }: { sub: SubscriptionReco
         {sub.hasReceipt ? (
           <Button variant="outline" onClick={() => openProtected(`/api/admin/subscriptions/${sub.id}/receipt`).catch((e) => onError(errorText(e, "Çek açılmadı")))}>Çekə bax</Button>
         ) : <p className="text-xs text-slate-500">Çek yüklənməyib (WhatsApp ilə göndərilə bilər).</p>}
+        {(sub.status === "ACTIVE" || sub.status === "EXPIRED") && !sub.trial && (
+          <Button variant="ghost" className="ml-2" onClick={() => openProtected(`/api/admin/subscriptions/${sub.id}/invoice`).catch((e) => onError(errorText(e, "Qəbz açılmadı")))}>Qəbz (PDF)</Button>
+        )}
       </div>
 
       {rejecting && (

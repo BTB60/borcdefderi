@@ -53,7 +53,7 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         // Köməkçi admin (SUPPORT_ADMIN): only these admin calls; everything else under /api/admin stays SUPER_ADMIN
                         .requestMatchers(HttpMethod.GET, "/api/admin/stores", "/api/admin/stores/*", "/api/admin/subscriptions",
-                                "/api/admin/subscriptions/*/receipt", "/api/admin/follow-ups", "/api/admin/stores/*/notes")
+                                "/api/admin/subscriptions/*/receipt", "/api/admin/subscriptions/*/invoice", "/api/admin/follow-ups", "/api/admin/stores/*/notes")
                         .hasAnyRole("SUPER_ADMIN", "SUPPORT_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/admin/subscriptions/*/approve", "/api/admin/subscriptions/*/reject",
                                 "/api/admin/stores/*/remind", "/api/admin/stores/*/notes", "/api/admin/notes/*/done")

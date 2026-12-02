@@ -79,4 +79,46 @@ class TelegramReportTest extends IntegrationTestBase {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/telegram")
                 .header("Authorization", "Bearer " + owner)).andExpect(jsonPath("$.linked", is(false)));
     }
+
+    @Test
+    void theMonthlyReportShowsSalesProfitAndStockAndGoesOutOnTheFirst() throws Exception {
+        String owner = register("Aylıq Mağaza");
+        activateSubscription(owner, "MONTHLY");
+        UUID store = UUID.fromString(body(get(owner, "/api/auth/me")).get("storeId").asText());
+        String p = body(post(owner, "/api/products", new HashMap<>(Map.of("name", "Un", "purchasePrice", "6.00",
+                "salePrice", "10.00", "initialStock", "20"))).andExpect(status().isCreated())).get("id").asText();
+        Map<String, Object> sale = new HashMap<>();
+        sale.put("items", List.of(Map.of("productId", p, "quantity", "3")));
+        sale.put("paidCash", "30.00");
+        post(owner, "/api/sales", sale).andExpect(status().isCreated());
+
+        LocalDate today = LocalDate.now(clock);
+        String text = telegram.monthlyReport(store, "Aylıq Mağaza", java.time.YearMonth.from(today), today);
+        assertThat(text).contains("aylıq hesabat").contains("Satış: <b>30.00 ₼</b> (1 çek)").contains("Ümumi mənfəət: <b>12.00 ₼</b>")
+                .contains("Xalis mənfəət").contains("1. Un — 30.00 ₼").contains("Stokda: 1 növ mal")
+                .contains("Alış qiyməti ilə: <b>102.00 ₼</b>").contains("Satış qiyməti ilə: 170.00 ₼");
+
+        // the monthly switch; on by default
+        get(owner, "/api/telegram").andExpect(jsonPath("$.monthly", is(true)));
+        put(owner, "/api/telegram", Map.of("monthly", false)).andExpect(jsonPath("$.monthly", is(false)));
+        put(owner, "/api/telegram", Map.of("monthly", true)).andExpect(jsonPath("$.monthly", is(true)));
+
+        // on the 1st of next month, from the report hour, last month goes out once
+        jdbc.sql("UPDATE stores SET telegram_chat_id = 777100, telegram_report_hour = 10 WHERE id = :s").param("s", store).update();
+        LocalDate first = today.withDayOfMonth(1).plusMonths(1);
+        ZonedDateTime morning = first.atTime(10, 5).atZone(ZoneId.of("Asia/Baku"));
+        telegram.sendDue(morning.minusHours(2));
+        assertThat(jdbc.sql("SELECT telegram_monthly_sent FROM stores WHERE id = :s").param("s", store).query(LocalDate.class).optional()).isEmpty();
+        telegram.sendDue(morning);
+        assertThat(jdbc.sql("SELECT telegram_monthly_sent FROM stores WHERE id = :s").param("s", store).query(LocalDate.class).single())
+                .isEqualTo(today.withDayOfMonth(1));
+        // mid-month nothing monthly is due
+        jdbc.sql("UPDATE stores SET telegram_monthly_sent = NULL WHERE id = :s").param("s", store).update();
+        telegram.sendDue(first.plusDays(10).atTime(10, 5).atZone(ZoneId.of("Asia/Baku")));
+        assertThat(jdbc.sql("SELECT telegram_monthly_sent FROM stores WHERE id = :s").param("s", store).query(LocalDate.class).optional()).isEmpty();
+
+        // "/ay" and "/bugun" from the linked chat do not fail (no bot token in tests, so nothing is really sent)
+        telegram.handle(mapper.readTree("{\"update_id\":9,\"message\":{\"chat\":{\"id\":777100},\"text\":\"/ay\"}}"));
+        telegram.handle(mapper.readTree("{\"update_id\":10,\"message\":{\"chat\":{\"id\":777100},\"text\":\"/bugun\"}}"));
+    }
 }

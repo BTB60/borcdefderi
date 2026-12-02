@@ -57,7 +57,11 @@ public class ProfitService {
         LocalDate lo = from != null ? from : today.withDayOfMonth(1);
         LocalDate hi = to != null ? to : today;
         if (lo.isAfter(hi)) throw ApiException.badRequest("INVALID_RANGE", "Başlanğıc tarix son tarixdən sonra ola bilməz");
-        UUID s = m.storeId();
+        return pnlFor(m.storeId(), lo, hi, today);
+    }
+
+    /** {@link #pnl} for a given store without a signed-in user (the Telegram monthly report). */
+    public Pnl pnlFor(UUID s, LocalDate lo, LocalDate hi, LocalDate today) {
         Totals t = totals(s, lo, hi);
         long days = ChronoUnit.DAYS.between(lo, hi) + 1;
         LocalDate pHi = lo.minusDays(1), pLo = pHi.minusDays(days - 1);
@@ -98,6 +102,11 @@ public class ProfitService {
         LocalDate lo = from != null ? from : today.withDayOfMonth(1);
         LocalDate hi = to != null ? to : today;
         if (lo.isAfter(hi)) throw ApiException.badRequest("INVALID_RANGE", "Başlanğıc tarix son tarixdən sonra ola bilməz");
+        return topProductsFor(m.storeId(), lo, hi, limit);
+    }
+
+    /** {@link #topProducts} for a given store without a signed-in user (the Telegram monthly report). */
+    public List<TopProduct> topProductsFor(UUID storeId, LocalDate lo, LocalDate hi, int limit) {
         int n = Math.min(Math.max(limit, 1), 50);
         return jdbc.sql("""
                         SELECT si.product_id,
@@ -113,7 +122,7 @@ public class ProfitService {
                         ORDER BY revenue DESC
                         LIMIT :n
                         """)
-                .param("s", m.storeId()).param("f", lo).param("t", hi).param("n", n)
+                .param("s", storeId).param("f", lo).param("t", hi).param("n", n)
                 .query((rs, i) -> {
                     BigDecimal revenue = Money.of(rs.getBigDecimal("revenue"));
                     return new TopProduct(rs.getObject("product_id", UUID.class), rs.getString("name"),

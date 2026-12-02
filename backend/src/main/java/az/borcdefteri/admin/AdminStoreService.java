@@ -310,40 +310,42 @@ public class AdminStoreService {
     }
 
     /**
-     * "Mağazanı sil": only a store that is suspended (incl. a branch its owner deleted) or whose subscription ran out
-     * (had one, none active now), and never a main store that still has open branches. The admin types the name.
-     * Business data is wiped like "Bütün məlumatları sil"; the store is marked deleted and leaves the admin lists;
-     * every membership in it is switched off, a user left with no store is disabled, and an owner standing in a
-     * deleted branch is moved to another store of theirs. Subscriptions and the audit log keep the store row.
+     * "Mağazanı sil": the super admin deletes any store, after typing its name. A main store goes together with its
+     * branches. For each store the business data is wiped like "Bütün məlumatları sil"; the store is marked deleted
+     * and leaves the admin lists; every membership in it is switched off, a user left with no store is disabled, and
+     * an owner standing in a deleted branch is moved to another store of theirs. Subscriptions and the audit log
+     * keep the store row.
      */
     @Transactional
     public Map<String, Object> deleteStore(UUID storeId, String confirmName) {
         tenant.requireSuperAdmin();
-        record S(String name, String status, UUID branchOf) {}
-        S st = jdbc.sql("SELECT name, status, branch_of FROM stores WHERE id = :id AND deleted_at IS NULL FOR UPDATE")
-                .param("id", storeId).query((rs, n) -> new S(rs.getString("name"), rs.getString("status"),
-                        rs.getObject("branch_of", UUID.class)))
+        record S(String name, UUID branchOf) {}
+        S st = jdbc.sql("SELECT name, branch_of FROM stores WHERE id = :id AND deleted_at IS NULL FOR UPDATE")
+                .param("id", storeId).query((rs, n) -> new S(rs.getString("name"), rs.getObject("branch_of", UUID.class)))
                 .optional().orElseThrow(() -> ApiException.notFound("Mağaza tapılmadı"));
         if (confirmName == null || !st.name().trim().toLowerCase(Locale.ROOT).equals(confirmName.trim().toLowerCase(Locale.ROOT))) {
             throw ApiException.badRequest("CONFIRM_NAME_MISMATCH", "Təsdiq üçün mağazanın adını dəqiq yazın: " + st.name());
         }
-        LocalDate today = tenant.today();
-        boolean active = jdbc.sql("SELECT COUNT(*) FROM subscriptions WHERE store_id = :s AND status = 'ACTIVE' AND end_date >= :t")
-                .param("s", storeId).param("t", today).query(Long.class).single() > 0;
-        boolean hadOne = jdbc.sql("SELECT COUNT(*) FROM subscriptions WHERE store_id = :s AND status IN ('ACTIVE', 'EXPIRED')")
-                .param("s", storeId).query(Long.class).single() > 0;
-        if (!"SUSPENDED".equals(st.status()) && (active || !hadOne)) {
-            throw ApiException.conflict("STORE_NOT_DELETABLE",
-                    "Yalnız dayandırılmış mağaza və ya abunəsinin vaxtı bitmiş mağaza silinə bilər");
-        }
-        long openBranches = jdbc.sql("SELECT COUNT(*) FROM stores WHERE branch_of = :s AND deleted_at IS NULL")
-                .param("s", storeId).query(Long.class).single();
-        if (openBranches > 0) {
-            throw ApiException.conflict("HAS_BRANCHES", "Bu mağazanın " + openBranches + " filialı var — əvvəl filialları silin");
-        }
-
-        long rows = wipe(storeId);
         UUID admin = tenant.currentUserId();
+        long rows = 0;
+        List<UUID> branches = jdbc.sql("SELECT id FROM stores WHERE branch_of = :s AND deleted_at IS NULL ORDER BY created_at")
+                .param("s", storeId).query(UUID.class).list();
+        for (UUID b : branches) {
+            String bName = jdbc.sql("SELECT name FROM stores WHERE id = :id FOR UPDATE").param("id", b).query(String.class).single();
+            rows += removeOne(b, bName, storeId, admin);
+        }
+        rows += removeOne(storeId, st.name(), st.branchOf(), admin);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", storeId);
+        out.put("store", st.name());
+        out.put("branches", branches.size());
+        out.put("rows", rows);
+        return out;
+    }
+
+    /** Wipes one store, marks it deleted and switches its people off (see {@link #deleteStore}). */
+    private long removeOne(UUID storeId, String name, UUID branchOf, UUID admin) {
+        long rows = wipe(storeId);
         jdbc.sql("""
                 UPDATE stores SET deleted_at = now(), deleted_by = :a, status = 'SUSPENDED',
                        closed_at = COALESCE(closed_at, now()), telegram_chat_id = NULL
@@ -370,15 +372,11 @@ public class AdminStoreService {
                     """).param("u", u).update();
         }
         audit.log(storeId, admin, "STORE_DELETED", "STORE", storeId.toString(),
-                "Mağaza silindi" + (st.branchOf() != null ? " (filial)" : "") + ": " + st.name() + " — " + rows + " sətir məlumat");
-        if (st.branchOf() != null) {
-            audit.log(st.branchOf(), admin, "STORE_DELETED", "STORE", storeId.toString(), "Filial silindi (admin): " + st.name());
+                "Mağaza silindi" + (branchOf != null ? " (filial)" : "") + ": " + name + " — " + rows + " sətir məlumat");
+        if (branchOf != null) {
+            audit.log(branchOf, admin, "STORE_DELETED", "STORE", storeId.toString(), "Filial silindi (admin): " + name);
         }
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("id", storeId);
-        out.put("store", st.name());
-        out.put("rows", rows);
-        return out;
+        return rows;
     }
 
     /** Deletes every business row of the store (the same tables as "Bütün məlumatları sil"). */

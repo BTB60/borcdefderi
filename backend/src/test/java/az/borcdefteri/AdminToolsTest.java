@@ -217,33 +217,30 @@ class AdminToolsTest extends IntegrationTestBase {
     }
 
     @Test
-    void adminDeletesSuspendedBranchesAndExpiredStores() throws Exception {
+    void adminDeletesAnyStoreAndAMainStoreTakesItsBranches() throws Exception {
         String owner = register("Silinəcək Ana M9");
         activateSubscription(owner, "MONTHLY");
         String mainId = body(get(owner, "/api/auth/me")).get("storeId").asText();
         String branchId = body(post(owner, "/api/branches", Map.of("name", "M9 filialı")).andExpect(status().isOk())).get("id").asText();
+        post(owner, "/api/branches", Map.of("name", "M9 ikinci filial")).andExpect(status().isOk());
         String admin = adminToken();
 
-        // a store in use cannot be deleted; the name must match
-        post(admin, "/api/admin/stores/" + mainId + "/delete", Map.of("confirmName", "Silinəcək Ana M9"))
-                .andExpect(status().isConflict())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.error").value("STORE_NOT_DELETABLE"));
-        assertThat(storeRow(admin, "Silinəcək Ana M9").get("deletable").asBoolean()).isFalse();
-
-        // the owner deleted the branch (suspended): the admin deletes it for good
+        // the name must match; a suspended branch shows up under "Silinə bilənlər"
+        post(admin, "/api/admin/stores/" + branchId + "/delete", Map.of("confirmName", "yanlış")).andExpect(status().isBadRequest());
         post(owner, "/api/branches/" + branchId + "/close", Map.of("confirmName", "M9 filialı", "password", OWNER_PASSWORD))
                 .andExpect(status().isOk());
         assertThat(storeRow(admin, "M9 filialı").get("deletable").asBoolean()).isTrue();
-        post(admin, "/api/admin/stores/" + branchId + "/delete", Map.of("confirmName", "yanlış")).andExpect(status().isBadRequest());
         post(admin, "/api/admin/stores/" + branchId + "/delete", Map.of("confirmName", "m9 filialı")).andExpect(status().isOk());
         assertThat(body(get(admin, "/api/admin/stores?q=M9 filialı"))).isEmpty();
         get(owner, "/api/auth/me").andExpect(status().isOk()); // the owner still has the main store
 
-        // the main store's package ran out: it can go too, and its owner can no longer sign in
-        clock.setDate(LocalDate.now(clock).plusDays(40));
-        assertThat(storeRow(admin, "Silinəcək Ana M9").get("deletable").asBoolean()).isTrue();
-        post(admin, "/api/admin/stores/" + mainId + "/delete", Map.of("confirmName", "Silinəcək Ana M9")).andExpect(status().isOk());
+        // a store in use (active package) can be deleted too; its remaining branch goes with it
+        assertThat(storeRow(admin, "Silinəcək Ana M9").get("branchCount").asLong()).isEqualTo(1);
+        JsonNode res = body(post(admin, "/api/admin/stores/" + mainId + "/delete", Map.of("confirmName", "Silinəcək Ana M9"))
+                .andExpect(status().isOk()));
+        assertThat(res.get("branches").asLong()).isEqualTo(1);
         assertThat(body(get(admin, "/api/admin/stores?q=Silinəcək Ana M9"))).isEmpty();
+        assertThat(body(get(admin, "/api/admin/stores?q=M9 ikinci filial"))).isEmpty();
         get(owner, "/api/auth/me").andExpect(status().isUnauthorized());
         assertThat(jdbcClient.sql("SELECT COUNT(*) FROM products WHERE store_id = CAST(:s AS uuid)").param("s", mainId)
                 .query(Long.class).single()).isZero();

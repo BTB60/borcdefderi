@@ -175,7 +175,7 @@ public class AuthService {
         Map<String, Object> row = jdbc.sql("""
                 SELECT m.id, s.id AS store_id, s.name, s.status, m.role, m.active
                 FROM store_members m JOIN stores s ON s.id = m.store_id
-                WHERE m.user_id = :userId AND m.is_current
+                WHERE m.user_id = :userId AND """ + TenantService.membershipOf("m") + """
                 """).param("userId", userId).query().singleRow();
         if (!"ACTIVE".equals(row.get("status")) || !Boolean.TRUE.equals(row.get("active"))) {
             throw ApiException.forbidden("STORE_SUSPENDED", "Mağaza fəaliyyəti dayandırılıb");

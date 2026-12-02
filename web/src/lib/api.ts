@@ -1,14 +1,33 @@
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
 
 const TOKEN_KEY = "bdf_token";
+/** Admin "Mağazaya bax": a read-only token kept only in this browser tab, so the admin's own session is untouched. */
+const VIEW_KEY = "bdf_view_token";
+
+export function viewMode(): boolean {
+  return typeof window !== "undefined" && !!window.sessionStorage.getItem(VIEW_KEY);
+}
+
+export function startView(token: string) {
+  window.sessionStorage.setItem(VIEW_KEY, token);
+}
+
+export function endView() {
+  if (typeof window !== "undefined") window.sessionStorage.removeItem(VIEW_KEY);
+}
 
 export function getToken(): string | null {
   if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(TOKEN_KEY);
+  return window.sessionStorage.getItem(VIEW_KEY) ?? window.localStorage.getItem(TOKEN_KEY);
 }
 
 export function setToken(token: string | null) {
   if (typeof window === "undefined") return;
+  if (viewMode()) {
+    // in a view tab "log out" only ends the view; the admin stays signed in elsewhere
+    if (!token) endView();
+    return;
+  }
   if (token) window.localStorage.setItem(TOKEN_KEY, token);
   else window.localStorage.removeItem(TOKEN_KEY);
 }
@@ -42,7 +61,10 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   void _json;
   const res = await fetch(`${API_URL}${path}`, { ...rest, headers, body });
 
-  if (res.status === 401 && token && !path.startsWith("/api/auth/")) {
+  if (res.status === 401 && token && viewMode()) {
+    endView(); // the 30 minutes are over
+    if (typeof window !== "undefined") window.location.href = "/admin";
+  } else if (res.status === 401 && token && !path.startsWith("/api/auth/")) {
     setToken(null);
     if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
       window.location.href = "/login";

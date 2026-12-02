@@ -51,6 +51,18 @@ public class TenantService {
         return currentPrincipal().userId();
     }
 
+    /**
+     * SQL condition (on store_members alias {@code m}) for the membership this request works in: the user's
+     * current store, or — for the admin's read-only "Mağazaya bax" token — the viewed store. The UUID comes from a
+     * signed token and is a parsed UUID, so it is safe to inline.
+     */
+    public static String membershipOf(String alias) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        UUID view = auth != null && auth.getPrincipal() instanceof AuthenticatedUser u ? u.viewStoreId() : null;
+        // spaces around: the text blocks it is joined into drop trailing blanks
+        return view == null ? " " + alias + ".is_current " : " " + alias + ".store_id = '" + view + "' ";
+    }
+
     public LocalDate today() {
         return LocalDate.now(clock);
     }
@@ -71,7 +83,7 @@ public class TenantService {
                         WHERE sub.store_id = s.id AND sub.status = 'ACTIVE' AND sub.end_date >= :today
                         ORDER BY sub.end_date DESC LIMIT 1) AS plan_modules
                 FROM users u
-                LEFT JOIN store_members m ON m.user_id = u.id AND m.is_current
+                LEFT JOIN store_members m ON m.user_id = u.id AND """ + membershipOf("m") + """
                 LEFT JOIN stores s ON s.id = m.store_id
                 WHERE u.id = :userId
                 """)

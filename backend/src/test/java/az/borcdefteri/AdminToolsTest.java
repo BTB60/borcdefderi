@@ -114,4 +114,38 @@ class AdminToolsTest extends IntegrationTestBase {
         get(other, "/api/support/tickets/" + id).andExpect(status().isNotFound());
         get(owner, "/api/admin/support").andExpect(status().isForbidden());
     }
+
+    @Test
+    void adminViewsAStoreReadOnly() throws Exception {
+        String owner = register("Baxılan Mağaza V1");
+        activateSubscription(owner, "MONTHLY");
+        post(owner, "/api/products", Map.of("name", "Çay", "purchasePrice", "3", "salePrice", "5", "initialStock", "2"))
+                .andExpect(status().isCreated());
+        String branchId = body(post(owner, "/api/branches", Map.of("name", "V1 filialı")).andExpect(status().isOk())).get("id").asText();
+        String mainId = body(get(owner, "/api/auth/me")).get("storeId").asText();
+        String admin = adminToken();
+
+        String view = body(post(admin, "/api/admin/stores/" + mainId + "/view", Map.of("reason", "Printer sualı"))
+                .andExpect(status().isOk())).get("token").asText();
+        // reads as the owner, in that store
+        org.assertj.core.api.Assertions.assertThat(body(get(view, "/api/auth/me")).get("storeName").asText()).isEqualTo("Baxılan Mağaza V1");
+        assertThat(body(get(view, "/api/products").andExpect(status().isOk()))).hasSize(1);
+        // changes nothing, reaches no admin API
+        post(view, "/api/products", Map.of("name", "Su", "purchasePrice", "1", "salePrice", "2"))
+                .andExpect(status().isForbidden())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.error").value("VIEW_ONLY"));
+        put(view, "/api/profile", Map.of("fullName", "X")).andExpect(status().isForbidden());
+        get(view, "/api/admin/stores").andExpect(status().isForbidden());
+        // logged in the store's audit
+        assertThat(jdbcClient.sql("SELECT COUNT(*) FROM audit_logs WHERE store_id = CAST(:s AS uuid) AND action = 'STORE_VIEWED_BY_ADMIN'")
+                .param("s", mainId).query(Long.class).single()).isEqualTo(1);
+
+        // a branch is viewed as itself, though the owner is in the main store
+        String branchView = body(post(admin, "/api/admin/stores/" + branchId + "/view", Map.of()).andExpect(status().isOk())).get("token").asText();
+        assertThat(body(get(branchView, "/api/auth/me")).get("storeName").asText()).isEqualTo("V1 filialı");
+        assertThat(body(get(owner, "/api/auth/me")).get("storeName").asText()).isEqualTo("Baxılan Mağaza V1");
+
+        // only the super admin may open a view
+        post(owner, "/api/admin/stores/" + mainId + "/view", Map.of()).andExpect(status().isForbidden());
+    }
 }

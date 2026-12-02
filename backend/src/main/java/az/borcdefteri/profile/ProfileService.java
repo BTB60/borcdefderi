@@ -68,7 +68,7 @@ public class ProfileService {
                 SELECT u.id, u.email, u.full_name, u.phone, u.platform_role, u.avatar_updated_at, u.two_factor_enabled,
                        m.role, s.id AS store_id, s.name AS store_name, s.phone AS store_phone, s.address AS store_address
                 FROM users u
-                LEFT JOIN store_members m ON m.user_id = u.id AND m.is_current
+                LEFT JOIN store_members m ON m.user_id = u.id AND """ + TenantService.membershipOf("m") + """
                 LEFT JOIN stores s ON s.id = m.store_id
                 WHERE u.id = :id
                 """).param("id", userId)

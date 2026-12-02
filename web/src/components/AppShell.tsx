@@ -11,7 +11,7 @@ import { desktop, type UpdateStatus } from "@/lib/desktop";
 import { PinPad } from "@/components/sales/PinPad";
 import { TillLock, lockNow } from "@/components/sales/TillLock";
 import { useAuth } from "@/lib/auth";
-import { api, openProtected } from "@/lib/api";
+import { api, endView, openProtected, viewMode } from "@/lib/api";
 import { JOB_TITLE_LABEL } from "@/lib/format";
 import type { Permission } from "@/lib/types";
 import { cx } from "./ui";
@@ -430,10 +430,24 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className={cx("mx-auto max-w-7xl px-4 pt-2 sm:px-8 lg:py-8", !isSuperAdmin && atTabRoot ? "pb-28 lg:pb-8" : "pb-6")}>{!isSuperAdmin && <AnnouncementBanner />}{children}</main>
+        <main className={cx("mx-auto max-w-7xl px-4 pt-2 sm:px-8 lg:py-8", !isSuperAdmin && atTabRoot ? "pb-28 lg:pb-8" : "pb-6")}><ViewModeBar />{!isSuperAdmin && <AnnouncementBanner />}{children}</main>
         {/* like the app: a page opened from a tab or from "Daha" covers the tabs */}
         {!isSuperAdmin && atTabRoot && <MobileTabBar tabs={tabs} />}
       </div>
+    </div>
+  );
+}
+
+/** Admin "Mağazaya bax": this tab shows the store as its owner sees it, read-only, for 30 minutes. */
+function ViewModeBar() {
+  const [on, setOn] = useState(false);
+  useEffect(() => setOn(viewMode()), []);
+  if (!on) return null;
+  return (
+    <div className="sticky top-0 z-30 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-violet-700 px-4 py-2.5 text-sm text-white shadow-lg">
+      <span>👁 <strong>Baxış rejimi</strong> — mağazanı sahibinin gördüyü kimi görürsünüz. Yalnız oxumaq olar, 30 dəqiqə etibarlıdır.</span>
+      <button type="button" onClick={() => { endView(); window.close(); window.location.href = "/admin"; }}
+        className="rounded-lg bg-white/15 px-3 py-1 font-medium hover:bg-white/25">Baxışı bitir</button>
     </div>
   );
 }

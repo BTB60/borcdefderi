@@ -23,6 +23,7 @@ public class JwtService {
     /** Token kind: "cust" = a HesabPro Kart customer (never a store user). */
     private static final String CLAIM_TYPE = "typ";
     private static final String CUSTOMER = "cust";
+    private static final String VIEW = "view";
     private static final Duration CUSTOMER_TTL = Duration.ofDays(90);
 
     private final SecretKey key;
@@ -48,10 +49,26 @@ public class JwtService {
                 .compact();
     }
 
+    /**
+     * Admin "Mağazaya bax": a short read-only token that acts as the store's owner in that store only. It carries
+     * no platform role, so it cannot reach the admin API, and the filter lets it make GET requests only.
+     */
+    public String issueView(UUID ownerId, UUID storeId, UUID viewerId, Duration validFor) {
+        Instant now = Instant.now();
+        return Jwts.builder().subject(ownerId.toString()).claim(CLAIM_TYPE, VIEW)
+                .claim("vs", storeId.toString()).claim("vb", viewerId.toString())
+                .issuedAt(Date.from(now)).expiration(Date.from(now.plus(validFor))).signWith(key).compact();
+    }
+
     public Optional<AuthenticatedUser> parse(String token) {
         try {
             Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
             if (CUSTOMER.equals(claims.get(CLAIM_TYPE, String.class))) return Optional.empty(); // a customer is no user
+            if (VIEW.equals(claims.get(CLAIM_TYPE, String.class))) {
+                return Optional.of(new AuthenticatedUser(UUID.fromString(claims.getSubject()), null,
+                        claims.getIssuedAt() == null ? Instant.EPOCH : claims.getIssuedAt().toInstant(),
+                        UUID.fromString(claims.get("vs", String.class)), UUID.fromString(claims.get("vb", String.class))));
+            }
             return Optional.of(new AuthenticatedUser(
                     UUID.fromString(claims.getSubject()),
                     claims.get(CLAIM_PLATFORM_ROLE, String.class),

@@ -37,16 +37,27 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String header = request.getHeader("Authorization");
         if (header != null && header.startsWith("Bearer ")) {
-            jwtService.parse(header.substring(7).trim()).filter(this::stillValid).ifPresent(user -> {
-                String authority = "SUPER_ADMIN".equals(user.platformRole()) ? "ROLE_SUPER_ADMIN"
+            AuthenticatedUser user = jwtService.parse(header.substring(7).trim()).filter(this::stillValid).orElse(null);
+            if (user != null) {
+                if (user.viewOnly() && !READ_METHODS.contains(request.getMethod())) {
+                    // Admin "Mağazaya bax" is read-only: nothing may be changed in the store with this token
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write("{\"error\":\"VIEW_ONLY\",\"message\":\"Baxış rejimi: burada heç nə dəyişmək olmaz\"}");
+                    return;
+                }
+                String authority = user.viewOnly() ? "ROLE_USER"
+                        : "SUPER_ADMIN".equals(user.platformRole()) ? "ROLE_SUPER_ADMIN"
                         : "SUPPORT_ADMIN".equals(user.platformRole()) ? "ROLE_SUPPORT_ADMIN" : "ROLE_USER";
                 var auth = new UsernamePasswordAuthenticationToken(
                         user, null, List.of(new SimpleGrantedAuthority(authority)));
                 SecurityContextHolder.getContext().setAuthentication(auth);
-            });
+            }
         }
         chain.doFilter(request, response);
     }
+
+    private static final java.util.Set<String> READ_METHODS = java.util.Set.of("GET", "HEAD", "OPTIONS");
 
     private boolean stillValid(AuthenticatedUser user) {
         UserState state = jdbc.sql("SELECT enabled, password_changed_at FROM users WHERE id = :id")
@@ -55,6 +66,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 .optional().orElse(null);
         if (state == null || !state.enabled()) {
             return false;
+        }
+        if (user.viewOnly()) {
+            // the admin who opened the view must still be an enabled platform super admin, and the owner must
+            // still own that store
+            boolean viewer = jdbc.sql("SELECT COUNT(*) FROM users WHERE id = :id AND enabled AND platform_role = 'SUPER_ADMIN'")
+                    .param("id", user.viewerId()).query(Long.class).single() > 0;
+            boolean owner = jdbc.sql("""
+                    SELECT COUNT(*) FROM store_members WHERE user_id = :u AND store_id = :s AND role = 'STORE_OWNER' AND active
+                    """).param("u", user.userId()).param("s", user.viewStoreId()).query(Long.class).single() > 0;
+            if (!viewer || !owner) return false;
         }
         // JWT "iat" has whole-second precision; the token issued together with the password change stays valid.
         return state.passwordChangedAt() == null

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../format.dart';
@@ -84,6 +85,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               CountdownText(expiresAt: sub?.expiresAt, fontSize: 20, emptyText: 'Paket seçin və abunə olun'),
             ]),
           ),
+          if (isOwner && sub?.active == true) _InviteCard(session: widget.session),
           const SizedBox(height: 20),
           const Text('Abunəlik paketləri', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: navy)),
           const SizedBox(height: 8),
@@ -599,6 +601,66 @@ class _DetailsBox extends StatelessWidget {
             ]),
         if (note != null) Text(note!, style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
       ]),
+    );
+  }
+}
+
+/// Dəvət proqramı: the owner shares the store's link; when the invited store pays its first package, both get
+/// bonus days. Hidden when the program is off or the call fails.
+class _InviteCard extends StatefulWidget {
+  const _InviteCard({required this.session});
+
+  final Session session;
+
+  @override
+  State<_InviteCard> createState() => _InviteCardState();
+}
+
+class _InviteCardState extends State<_InviteCard> {
+  Map<String, dynamic>? _mine;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.session.api.get('/api/referrals').then((r) {
+      if (mounted) setState(() => _mine = r as Map<String, dynamic>);
+    }).catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = _mine;
+    final days = (m?['days'] as num?)?.toInt() ?? 0;
+    if (m == null || days <= 0) return const SizedBox.shrink();
+    final link = 'https://hesabpro.cloud/register?ref=${m['code']}';
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF8E6),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFF1D58A)),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('🎁 Dostunu dəvət et — $days gün hədiyyə',
+              style: const TextStyle(fontWeight: FontWeight.w700, color: navy, fontSize: 16)),
+          const SizedBox(height: 6),
+          Text('Linkinizlə qoşulan mağaza ilk paketini alanda həm sizə, həm ona $days gün pulsuz əlavə olunur.',
+              style: TextStyle(color: Colors.grey.shade700)),
+          const SizedBox(height: 6),
+          Text('Dəvət etdiyiniz: ${m['invited']} · bonus qazandıran: ${m['rewarded']}',
+              style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
+          const SizedBox(height: 10),
+          FilledButton.icon(
+            onPressed: () => SharePlus.instance.share(ShareParams(
+                text: 'Mağazanı HesabPro ilə idarə edirəm — satış, borc, anbar bir yerdə. '
+                    'Bu linklə qoşul, ilk ödənişində ikimizə də $days gün hədiyyə: $link')),
+            icon: const Icon(Icons.share),
+            label: const Text('Linki paylaş'),
+          ),
+        ]),
+      ),
     );
   }
 }

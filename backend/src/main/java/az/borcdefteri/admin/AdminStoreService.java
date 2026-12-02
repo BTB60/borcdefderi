@@ -136,6 +136,67 @@ public class AdminStoreService {
                 """).param("today", today)
                 .query((rs, n) -> Map.<String, Object>of("name", rs.getString("name"), "stores", rs.getLong("stores")))
                 .list());
+        out.put("openTickets", jdbc.sql("SELECT COUNT(*) FROM support_tickets WHERE status = 'OPEN'").query(Long.class).single());
+        out.put("funnel", funnel(null));
+        out.put("funnel90", funnel(90));
+        out.put("moduleUsage", moduleUsage());
+        return out;
+    }
+
+    /**
+     * Qeydiyyatdan ödənişə: of the stores that signed up (main stores; a branch is no sign-up), how many added
+     * goods, made a sale and ever paid for a package (a free trial does not count). {@code days}: only stores
+     * registered in the last that many days; null = all.
+     */
+    private List<Map<String, Object>> funnel(Integer days) {
+        String since = days == null ? "" : " AND s.created_at >= now() - make_interval(days => " + days + ")";
+        Map<String, Object> row = jdbc.sql("""
+                SELECT COUNT(*) AS registered,
+                       COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM products p WHERE p.store_id = s.id)) AS products,
+                       COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM sales sa WHERE sa.store_id = s.id AND sa.status = 'COMPLETED')) AS sold,
+                       COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM subscriptions sb WHERE sb.store_id = s.id
+                                         AND sb.status IN ('ACTIVE', 'EXPIRED') AND NOT sb.trial AND sb.amount > 0)) AS paid
+                FROM stores s WHERE s.branch_of IS NULL""" + since).query().singleRow();
+        return List.of(
+                Map.of("key", "registered", "label", "Qeydiyyatdan keçib", "count", row.get("registered")),
+                Map.of("key", "products", "label", "Mal əlavə edib", "count", row.get("products")),
+                Map.of("key", "sold", "label", "İlk satışı edib", "count", row.get("sold")),
+                Map.of("key", "paid", "label", "Pullu paketə keçib", "count", row.get("paid")));
+    }
+
+    /** Which sections the stores really use: stores that did something there in the last 30 days, most used first. */
+    private List<Map<String, Object>> moduleUsage() {
+        String[][] modules = {
+                {"Satış kassası", "SELECT store_id FROM sales WHERE created_at >= :since"},
+                {"Müştəri borcları", "SELECT store_id FROM debts WHERE created_at >= :since"},
+                {"Bonus kart", "SELECT store_id FROM customer_bonus_entries WHERE created_at >= :since"},
+                {"Taksitlər", "SELECT store_id FROM installment_plans WHERE started_at >= :since"},
+                {"Zəmanət (IMEI)", "SELECT store_id FROM sale_item_serials WHERE created_at >= :since"},
+                {"Çatdırılma", "SELECT store_id FROM deliveries WHERE created_at >= :since"},
+                {"Onlayn sifariş", "SELECT store_id FROM online_orders WHERE created_at >= :since"},
+                {"Mal qəbulu", "SELECT store_id FROM purchases WHERE created_at >= :since"},
+                {"Təchizatçıya sifariş", "SELECT store_id FROM purchase_orders WHERE created_at >= :since"},
+                {"Anbar sayımı", "SELECT store_id FROM stock_counts WHERE created_at >= :since"},
+                {"Qaytarma", "SELECT store_id FROM sale_returns WHERE created_at >= :since"},
+                {"Xərclər", "SELECT store_id FROM expenses WHERE created_at >= :since"},
+                {"Kassa növbəsi", "SELECT store_id FROM cash_shifts WHERE opened_at >= :since"},
+                {"Davamiyyət", "SELECT store_id FROM attendance WHERE created_at >= :since"},
+                {"İşçi maaşı", "SELECT store_id FROM payroll_entries WHERE created_at >= :since"},
+                {"AI köməkçi", "SELECT store_id FROM assistant_usage WHERE day >= CAST(:since AS date)"},
+                {"Kart Studio", "SELECT store_id FROM card_studio_designs WHERE created_at >= :since"},
+                {"SMS xatırlatma", "SELECT store_id FROM sms_messages WHERE created_at >= :since"},
+                {"Müştəriyə borc linki", "SELECT store_id FROM customer_portal_tokens WHERE created_at >= :since"},
+                {"Telegram hesabatı", "SELECT id AS store_id FROM stores WHERE telegram_chat_id IS NOT NULL AND CAST(:since AS timestamptz) IS NOT NULL"},
+        };
+        StringBuilder sql = new StringBuilder();
+        for (int i = 0; i < modules.length; i++) {
+            if (i > 0) sql.append(" UNION ALL ");
+            sql.append("SELECT ").append(i).append(" AS k, COUNT(DISTINCT store_id) AS n FROM (").append(modules[i][1]).append(") x");
+        }
+        OffsetDateTime since = OffsetDateTime.now().minusDays(30);
+        List<Map<String, Object>> out = new java.util.ArrayList<>(jdbc.sql(sql.toString()).param("since", since)
+                .query((rs, n) -> Map.<String, Object>of("module", modules[rs.getInt("k")][0], "stores", rs.getLong("n"))).list());
+        out.sort((a, b) -> Long.compare((Long) b.get("stores"), (Long) a.get("stores")));
         return out;
     }
 

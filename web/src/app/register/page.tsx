@@ -25,7 +25,9 @@ export default function RegisterPage() {
     setFields({});
     setBusy(true);
     try {
-      const res = await api<AuthResponse>("/api/auth/register", { method: "POST", json: form });
+      // Dəvət proqramı: /register?ref=CODE
+      const ref = new URLSearchParams(window.location.search).get("ref");
+      const res = await api<AuthResponse>("/api/auth/register", { method: "POST", json: { ...form, referralCode: ref || null } });
       signIn(res);
       router.replace("/abunelik");
     } catch (err) {

@@ -15,7 +15,13 @@ export type AdminOverview = {
   signups: { date: string; count: number }[];
   revenueByMonth: { month: string; amount: number }[];
   planMix: { name: string; stores: number }[];
+  openTickets?: number;
+  funnel?: FunnelStep[];
+  funnel90?: FunnelStep[];
+  moduleUsage?: { module: string; stores: number }[];
 };
+
+type FunnelStep = { key: string; label: string; count: number };
 
 const MONTHS = ["Yan", "Fev", "Mar", "Apr", "May", "İyn", "İyl", "Avq", "Sen", "Okt", "Noy", "Dek"];
 
@@ -56,7 +62,7 @@ function Bars({ data, format, color }: { data: { label: string; value: number }[
 }
 
 /** Platform dashboard: the numbers that matter at a glance, with links to the lists behind them. */
-export function OverviewTab({ onError, go }: { onError: (m: string | null) => void; go: (tab: "stores" | "expiring" | "subscriptions" | "plans") => void }) {
+export function OverviewTab({ onError, go }: { onError: (m: string | null) => void; go: (tab: "stores" | "expiring" | "subscriptions" | "plans" | "support") => void }) {
   const [data, setData] = useState<AdminOverview | null>(null);
   useEffect(() => {
     api<AdminOverview>("/api/admin/overview").then(setData).catch((e) => onError(e instanceof ApiError ? e.message : "İcmal yüklənmədi"));
@@ -76,6 +82,12 @@ export function OverviewTab({ onError, go }: { onError: (m: string | null) => vo
         <Kpi tone="gold" label="Bu ayın gəliri" value={formatMoney(data.monthRevenue)} hint={`Aylıq təkrarlanan: ~${formatMoney(data.monthlyRecurring)}`} />
         <Kpi tone={data.pendingRequests > 0 ? "amber" : "sky"} label="Gözləyən ödəniş" value={String(data.pendingRequests)} hint={data.pendingRequests > 0 ? "Təsdiq gözləyir — baxın" : "Hamısı baxılıb"} onClick={() => go("subscriptions")} />
       </section>
+
+      {(data.openTickets ?? 0) > 0 && (
+        <button onClick={() => go("support")} className="flex w-full items-center justify-between rounded-2xl bg-amber-50 px-4 py-3 text-left text-sm text-amber-800 ring-1 ring-amber-600/20 hover:bg-amber-100">
+          <span>💬 <strong>{data.openTickets}</strong> dəstək müraciəti cavab gözləyir</span><span className="font-medium">Bax →</span>
+        </button>
+      )}
 
       <TodayPanel pending={data.pendingRequests} go={go} />
 
@@ -111,6 +123,11 @@ export function OverviewTab({ onError, go }: { onError: (m: string | null) => vo
         </Card>
       </section>
 
+      <section className="grid gap-6 xl:grid-cols-2">
+        {data.funnel && <FunnelCard all={data.funnel} recent={data.funnel90 ?? data.funnel} />}
+        {data.moduleUsage && <ModuleUsageCard usage={data.moduleUsage} active={s.active} />}
+      </section>
+
       <Card>
         <div className="mb-4 flex items-baseline justify-between">
           <h2 className="font-serif text-lg font-semibold text-navy-800">Aktiv mağazalar paketlər üzrə</h2>
@@ -134,5 +151,70 @@ export function OverviewTab({ onError, go }: { onError: (m: string | null) => vo
         )}
       </Card>
     </div>
+  );
+}
+
+/** Qeydiyyatdan ödənişə: how many stores reach each step, and how many of the previous step went on. */
+function FunnelCard({ all, recent }: { all: FunnelStep[]; recent: FunnelStep[] }) {
+  const [only90, setOnly90] = useState(false);
+  const steps = only90 ? recent : all;
+  const top = Math.max(1, steps[0]?.count ?? 0);
+  return (
+    <Card>
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-serif text-lg font-semibold text-navy-800">Qeydiyyatdan ödənişə</h2>
+        <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
+          {[false, true].map((v) => (
+            <button key={String(v)} onClick={() => setOnly90(v)} className={cx("rounded-md px-2.5 py-1", only90 === v ? "bg-white font-medium text-navy-800 shadow" : "text-slate-500")}>
+              {v ? "Son 90 gün" : "Hamısı"}
+            </button>
+          ))}
+        </div>
+      </div>
+      <ul className="space-y-3">
+        {steps.map((st, i) => {
+          const prev = i === 0 ? null : steps[i - 1].count;
+          return (
+            <li key={st.key}>
+              <div className="mb-1 flex items-baseline justify-between text-sm">
+                <span className="text-navy-800">{st.label}</span>
+                <span className="tabular-nums text-slate-600">
+                  <strong>{st.count}</strong> · {Math.round((st.count / top) * 100)}%
+                  {prev != null && <span className="ml-2 text-xs text-slate-400">(əvvəlkinin {prev ? Math.round((st.count / prev) * 100) : 0}%-i)</span>}
+                </span>
+              </div>
+              <div className="h-3 overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full rounded-full bg-gradient-to-r from-navy-700 to-gold-500" style={{ width: `${(st.count / top) * 100}%` }} />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-3 text-xs text-slate-400">Filiallar sayılmır. Pulsuz sınaq “pullu paket” sayılmır.</p>
+    </Card>
+  );
+}
+
+/** Which sections are really used: stores that did something there in the last 30 days. */
+function ModuleUsageCard({ usage, active }: { usage: { module: string; stores: number }[]; active: number }) {
+  const max = Math.max(1, ...usage.map((u) => u.stores));
+  return (
+    <Card>
+      <div className="mb-4 flex items-baseline justify-between">
+        <h2 className="font-serif text-lg font-semibold text-navy-800">Modulların istifadəsi</h2>
+        <span className="text-xs text-slate-400">son 30 gün · {active} aktiv abunəlik</span>
+      </div>
+      <ul className="space-y-1.5">
+        {usage.map((u) => (
+          <li key={u.module} className="grid grid-cols-[9.5rem_1fr_4.5rem] items-center gap-2 text-sm">
+            <span className="truncate text-navy-800">{u.module}</span>
+            <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
+              <div className={cx("h-full rounded-full", u.stores > 0 ? "bg-emerald-500" : "bg-slate-200")} style={{ width: `${(u.stores / max) * 100}%` }} />
+            </div>
+            <span className="text-right tabular-nums text-slate-600">{u.stores} {active > 0 && <span className="text-xs text-slate-400">{Math.round((u.stores / active) * 100)}%</span>}</span>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

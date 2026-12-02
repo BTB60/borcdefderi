@@ -122,6 +122,8 @@ public class CatalogService {
                 SELECT st.id FROM stores st WHERE st.catalog_slug = :slug AND st.catalog_enabled AND st.status = 'ACTIVE'
                   AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.store_id = st.id AND s.status = 'ACTIVE' AND s.end_date >= :today)
                 """).param("slug", slug).param("today", tenant.today()).query(UUID.class).optional()
+                // the package must include online orders
+                .filter(id -> !tenant.lockedModulesOf(id).contains("ONLINE_ORDERS"))
                 .orElseThrow(() -> ApiException.notFound("Kataloq tapılmadı və ya bağlıdır"));
     }
 

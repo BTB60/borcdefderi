@@ -42,7 +42,8 @@ public class SubscriptionService {
                                    String paymentMethod, String payerName, BigDecimal declaredAmount,
                                    LocalDate paymentDate, String note,
                                    String ownerName, String ownerEmail, String ownerPhone, String storePhone,
-                                   String reviewedByName, String promoCode, BigDecimal discount, boolean trial) {
+                                   String reviewedByName, String promoCode, BigDecimal discount, boolean trial,
+                                   /** the main store's name when this store is a branch (filial), else null */ String branchOfName) {
 
         /** PENDING / APPROVED / REJECTED, as the payment request status (ACTIVE and EXPIRED were approved). */
         @com.fasterxml.jackson.annotation.JsonProperty("requestStatus")
@@ -75,7 +76,8 @@ public class SubscriptionService {
                    s.payment_method, s.payer_name, s.declared_amount, s.payment_date, s.note,
                    ow.full_name AS owner_name, ow.email AS owner_email, ow.phone AS owner_phone,
                    rv.full_name AS reviewed_by_name, pc.code AS promo_code, s.discount, s.trial,
-                   EXISTS (SELECT 1 FROM subscription_receipts r WHERE r.subscription_id = s.id) AS has_receipt
+                   EXISTS (SELECT 1 FROM subscription_receipts r WHERE r.subscription_id = s.id) AS has_receipt,
+                   (SELECT root.name FROM stores root WHERE root.id = st.branch_of) AS branch_of_name
             FROM subscriptions s
             JOIN subscription_plans p ON p.id = s.plan_id
             JOIN stores st ON st.id = s.store_id
@@ -97,11 +99,13 @@ public class SubscriptionService {
     private final PlanService plans;
     private final NotificationService notifications;
     private final PromoService promos;
+    private final ReferralService referrals;
 
     public SubscriptionService(JdbcClient jdbc, TenantService tenant, ReceiptStorage receipts, AuditService audit,
                                AppProperties props, PlanService plans, NotificationService notifications,
-                               PromoService promos) {
+                               PromoService promos, ReferralService referrals) {
         this.promos = promos;
+        this.referrals = referrals;
         this.jdbc = jdbc;
         this.tenant = tenant;
         this.receipts = receipts;
@@ -335,6 +339,7 @@ public class SubscriptionService {
                 subscriptionId.toString(), sub.planName() + ", " + sub.amount() + " AZN, aktiv: " + period[0] + " - " + period[1]);
         notifications.create(storeId, "PAYMENT_APPROVED", "Ödənişiniz təsdiqləndi",
                 sub.planName() + " paketi aktivdir: " + AZ_DATE.format(period[0]) + " – " + AZ_DATE.format(period[1]) + ".");
+        if (ReferralService.paid(sub.trial(), sub.amount())) referrals.onPaid(storeId, subscriptionId);
         return getView(subscriptionId);
     }
 
@@ -382,6 +387,7 @@ public class SubscriptionService {
                 plan.name() + " aktiv: " + period[0] + " - " + period[1]);
         notifications.create(storeId, "SUBSCRIPTION_ACTIVATED", "Abunəliyiniz aktivləşdirildi",
                 plan.name() + " paketi aktivdir: " + AZ_DATE.format(period[0]) + " – " + AZ_DATE.format(period[1]) + ".");
+        if (ReferralService.paid(false, option.price())) referrals.onPaid(storeId, subId);
         return getView(subId);
     }
 
@@ -523,7 +529,8 @@ public class SubscriptionService {
                 rs.getString("reviewed_by_name"),
                 rs.getString("promo_code"),
                 Money.of(rs.getBigDecimal("discount")),
-                rs.getBoolean("trial"));
+                rs.getBoolean("trial"),
+                rs.getString("branch_of_name"));
     }
 
     private static String check(String value, int max, String code, String message) {

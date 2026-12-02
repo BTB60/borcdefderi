@@ -38,6 +38,27 @@ public class PasswordResetMailer {
         return host != null && !host.isBlank() && sender.getIfAvailable() != null;
     }
 
+    /** A plain notice from HesabPro (e.g. the subscription reminder). Returns true if handed to the SMTP server. */
+    public boolean sendNotice(String to, String subject, String text) {
+        JavaMailSender mail = sender.getIfAvailable();
+        if (!enabled() || mail == null || to == null || to.isBlank()) {
+            return false;
+        }
+        try {
+            String from = props.passwordReset().mailFrom();
+            SimpleMailMessage msg = new SimpleMailMessage();
+            msg.setFrom(from != null && !from.isBlank() ? from : username);
+            msg.setTo(to);
+            msg.setSubject(subject);
+            msg.setText(text);
+            mail.send(msg);
+            return true;
+        } catch (RuntimeException e) {
+            log.warn("Notice e-mail failed: {}", e.getMessage());
+            return false;
+        }
+    }
+
     /** The 6-digit sign-in code of two-step login. Returns true if the message was handed to the SMTP server. */
     public boolean sendLoginCode(String to, String fullName, String code, int minutes) {
         JavaMailSender mail = sender.getIfAvailable();

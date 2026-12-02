@@ -314,6 +314,14 @@ class SubscriptionPaymentFlowTest extends IntegrationTestBase {
         get(owner, "/api/expenses").andExpect(status().isForbidden());
         get(owner, "/api/products").andExpect(status().isOk());
         get(owner, "/api/debts?type=CUSTOMER_DEBT").andExpect(status().isOk());
+        // the newer sections are package modules too (locked by URL)
+        get(owner, "/api/installments").andExpect(status().isForbidden()).andExpect(jsonPath("$.error", is("PLAN_MODULE")));
+        get(owner, "/api/loyalty-cards").andExpect(status().isForbidden()).andExpect(jsonPath("$.error", is("PLAN_MODULE")));
+        get(owner, "/api/assistant").andExpect(status().isForbidden()).andExpect(jsonPath("$.error", is("PLAN_MODULE")));
+        get(owner, "/api/deliveries").andExpect(status().isForbidden()).andExpect(jsonPath("$.error", is("PLAN_MODULE")));
+        post(owner, "/api/branches", Map.of("name", "Filial X")).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error", is("PLAN_MODULE")));
+        get(owner, "/api/branches").andExpect(status().isOk()); // the list stays open
 
         post(owner, "/api/products", Map.of("name", "Birinci", "salePrice", "2.00", "purchasePrice", "1.00", "unit", "ədəd"))
                 .andExpect(status().isCreated());
@@ -322,11 +330,13 @@ class SubscriptionPaymentFlowTest extends IntegrationTestBase {
 
         // ticking every module means no restriction
         body.put("modules", List.of("CUSTOMER_DEBTS", "COMPANY_RECEIVABLES", "COMPANY_PAYABLES", "REPORTS", "SALES", "INVENTORY",
-                "CASH", "EXPENSES", "POCKET", "EMPLOYEES"));
+                "CASH", "EXPENSES", "POCKET", "EMPLOYEES", "LOYALTY", "INSTALLMENTS", "WARRANTY", "DELIVERY", "ONLINE_ORDERS",
+                "CAMPAIGN", "ADS", "ASSISTANT", "BRANCHES", "TELEGRAM"));
         put(adminToken(), "/api/admin/plans/" + plan.get("id").asText(), body).andExpect(status().isOk())
                 .andExpect(jsonPath("$.modules").doesNotExist());
         get(owner, "/api/sales").andExpect(status().isOk());
         get(owner, "/api/pocket").andExpect(status().isOk());
+        get(owner, "/api/installments").andExpect(status().isOk());
     }
 
     @Test

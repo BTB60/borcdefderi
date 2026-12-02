@@ -370,12 +370,18 @@ export interface SubscriptionRecord {
   ownerPhone: string | null;
   storePhone: string | null;
   reviewedByName: string | null;
+  /** The main store's name when the request is for a branch (filial). */
+  branchOfName?: string | null;
+  /** A free trial period (no payment, no PDF receipt). */
+  trial?: boolean;
 }
 
 /** Sections a package may leave out: every menu section except the subscription page. */
 export type PlanModule =
   | "CUSTOMER_DEBTS" | "COMPANY_RECEIVABLES" | "COMPANY_PAYABLES" | "REPORTS"
-  | "SALES" | "INVENTORY" | "CASH" | "EXPENSES" | "POCKET" | "EMPLOYEES";
+  | "SALES" | "INVENTORY" | "CASH" | "EXPENSES" | "POCKET" | "EMPLOYEES"
+  | "LOYALTY" | "INSTALLMENTS" | "WARRANTY" | "DELIVERY" | "ONLINE_ORDERS"
+  | "CAMPAIGN" | "ADS" | "ASSISTANT" | "BRANCHES" | "TELEGRAM";
 
 export type JobTitle = "CASHIER" | "STOREKEEPER" | "ACCOUNTANT" | "SELLER" | "COURIER" | "OTHER";
 
@@ -426,6 +432,15 @@ export interface AdminStore {
   /** Admin's own tags (VIP, Problemli, ...) and the next open follow-up date. */
   tags?: string[];
   nextFollowUp?: string | null;
+  /** Filial: the main store when this is a branch; how many branches a main store has. */
+  branchOf?: string | null;
+  branchOfName?: string | null;
+  branchCount?: number;
+  /** Churn signals: last sale, sales this week, "Satış dayanıb", "Bitir, amma istifadə edir". */
+  lastSaleAt?: string | null;
+  salesThisWeek?: number;
+  salesStopped?: boolean;
+  renewalDue?: boolean;
 }
 
 export interface MonthlyRevenue {

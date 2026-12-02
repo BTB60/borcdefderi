@@ -174,7 +174,7 @@ public class ReportService {
         }
     }
 
-    static BaseFont baseFont(boolean bold) throws Exception {
+    public static BaseFont baseFont(boolean bold) throws Exception {
         String file = bold ? "fonts/DejaVuSans-Bold.ttf" : "fonts/DejaVuSans.ttf";
         byte[] bytes = new ClassPathResource(file).getContentAsByteArray();
         return BaseFont.createFont(file, BaseFont.IDENTITY_H, BaseFont.EMBEDDED, true, bytes, null);

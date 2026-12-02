@@ -98,7 +98,7 @@ function errorText(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback;
 }
 
-type StoreFilter = "attention" | "new" | "all" | "active" | "expired" | "none" | "idle" | "stopped" | "renewal" | "branches";
+type StoreFilter = "attention" | "new" | "all" | "active" | "expired" | "none" | "idle" | "stopped" | "renewal" | "branches" | "deletable";
 
 /** Human-readable names for audit actions (store activity history). */
 const ACTION_LABEL: Record<string, string> = {
@@ -254,6 +254,7 @@ function StoresTab({ onError, onNotice }: TabProps) {
         case "stopped": return !!s.salesStopped;
         case "renewal": return !!s.renewalDue;
         case "branches": return !!s.branchOf || (s.branchCount ?? 0) > 0;
+        case "deletable": return !!s.deletable;
         case "new": return now - new Date(s.createdAt).getTime() < NEW_DAYS * 86_400_000;
         default: return true;
       }
@@ -270,6 +271,7 @@ function StoresTab({ onError, onNotice }: TabProps) {
     { key: "stopped", label: `Satış dayanıb (${all.filter((s) => s.salesStopped).length})` },
     { key: "renewal", label: `Bitir, amma istifadə edir (${all.filter((s) => s.renewalDue).length})` },
     { key: "branches", label: `Filiallı (${all.filter((s) => s.branchOf || (s.branchCount ?? 0) > 0).length})` },
+    { key: "deletable", label: `Silinə bilənlər (${all.filter((s) => s.deletable).length})` },
     { key: "all", label: "Hamısı" },
   ];
 

@@ -182,6 +182,30 @@ export function StoreDrawer({ store, onClose, onActivate, onExtend, onChanged, a
     }, `“${store.name}” mağazasının məlumatları sıfırlandı`);
   }
 
+  /** "Mağazanı sil": suspended store / deleted branch / expired subscription — data wiped, store leaves the lists. */
+  async function deleteStore() {
+    const ok = await confirm(
+      <>
+        <b>“{store.name}”</b> {store.branchOf ? "filialı" : "mağazası"} <b>silinəcək</b>: bütün məlumatları təmizlənir, mağaza siyahılardan çıxır,
+        onun istifadəçiləri daxil ola bilmir (başqa mağazası olmayanlar üçün).
+        <span className="mt-2 block font-semibold text-rose-700">Bu əməliyyat geri qaytarılmır.</span>
+        <span className="mt-1 block text-xs text-slate-500">Ödəniş tarixçəsi və audit jurnalı qalır.</span>
+      </>,
+      { title: "Mağazanı sil", confirmLabel: "Bəli, həmişəlik sil", danger: true },
+    );
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/admin/stores/${store.id}/delete`, { method: "POST", json: { confirmName: resetName } });
+      onChanged(`“${store.name}” silindi`);
+      onClose();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Mağaza silinmədi");
+      setBusy(false);
+    }
+  }
+
   async function deleteOperation(o: Operation) {
     const what = `${OP_TYPE[o.type].label}${o.number ? ` ${o.number}` : ""} · ${o.party ?? "—"} · ${formatMoney(o.amount)}`;
     const ok = await confirm(
@@ -464,7 +488,16 @@ export function StoreDrawer({ store, onClose, onActivate, onExtend, onChanged, a
               <Button variant="outline" className="border-rose-300 text-rose-700" disabled={busy || resetName.trim().toLowerCase() !== store.name.trim().toLowerCase()} onClick={resetData}>
                 {busy ? "Silinir…" : "Bütün məlumatları sil"}
               </Button>
+              {!isSupportAdmin && (
+                <Button variant="danger" disabled={busy || !store.deletable || resetName.trim().toLowerCase() !== store.name.trim().toLowerCase()} onClick={deleteStore}
+                  title={store.deletable ? undefined : "Yalnız dayandırılmış və ya abunəsinin vaxtı bitmiş, açıq filialı olmayan mağaza silinir"}>
+                  {busy ? "Silinir…" : "Mağazanı sil"}
+                </Button>
+              )}
             </div>
+            {!store.deletable && (
+              <p className="mt-2 text-xs text-slate-500">“Mağazanı sil” yalnız dayandırılmış və ya abunəsinin vaxtı bitmiş mağaza üçündür (əsas mağazanın əvvəl filialları silinməlidir).</p>
+            )}
           </div>
         </div>
       )}

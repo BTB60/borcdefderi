@@ -82,7 +82,7 @@ public class AdminService {
                          ORDER BY sb.start_date LIMIT 1) AS on_trial,
                        s.admin_tags, s.branch_of, s.closed_at,
                        (SELECT root.name FROM stores root WHERE root.id = s.branch_of) AS branch_of_name,
-                       (SELECT COUNT(*) FROM stores br WHERE br.branch_of = s.id) AS branch_count,
+                       (SELECT COUNT(*) FROM stores br WHERE br.branch_of = s.id AND br.deleted_at IS NULL) AS branch_count,
                        (SELECT MIN(n.follow_up_on) FROM admin_store_notes n
                          WHERE n.store_id = s.id AND n.done_at IS NULL) AS next_follow_up
                 FROM stores s
@@ -93,7 +93,7 @@ public class AdminService {
                     JOIN subscription_plans p ON p.id = sb.plan_id
                     WHERE sb.store_id = s.id AND sb.status = 'PENDING'
                     ORDER BY sb.requested_at DESC LIMIT 1) pend ON TRUE
-                WHERE LOWER(s.name) LIKE LOWER(:q) OR LOWER(COALESCE(u.email, '')) LIKE LOWER(:q)
+                WHERE s.deleted_at IS NULL AND (LOWER(s.name) LIKE LOWER(:q) OR LOWER(COALESCE(u.email, '')) LIKE LOWER(:q))
                 ORDER BY s.created_at DESC
                 """)
                 .param("q", like).param("today", today).param("monthStart", today.withDayOfMonth(1))
@@ -135,6 +135,9 @@ public class AdminService {
                     row.put("tags", AdminCrmService.parseTags(rs.getString("admin_tags")));
                     row.put("branchOf", rs.getObject("branch_of", UUID.class));
                     row.put("closedAt", rs.getObject("closed_at", OffsetDateTime.class)); // filial silinib
+                    // "Mağazanı sil" is offered for a suspended store or one whose subscription ran out, without open branches
+                    row.put("deletable", ("SUSPENDED".equals(rs.getString("status")) || "EXPIRED".equals(state))
+                            && rs.getLong("branch_count") == 0);
                     row.put("branchOfName", rs.getString("branch_of_name"));
                     row.put("branchCount", rs.getLong("branch_count"));
                     row.put("nextFollowUp", rs.getObject("next_follow_up", LocalDate.class));
@@ -161,7 +164,7 @@ public class AdminService {
     @Transactional
     public Map<String, Object> setStoreStatus(UUID storeId, String status) {
         tenant.requireSuperAdmin();
-        int updated = jdbc.sql("UPDATE stores SET status = :status WHERE id = :id")
+        int updated = jdbc.sql("UPDATE stores SET status = :status WHERE id = :id AND deleted_at IS NULL")
                 .param("status", status).param("id", storeId).update();
         if (updated == 0) {
             throw ApiException.notFound("Mağaza tapılmadı");

@@ -136,7 +136,7 @@ public class SubscriptionInvoiceService {
             PdfPTable parties = new PdfPTable(2);
             parties.setWidthPercentage(100);
             parties.setSpacingBefore(12);
-            parties.addCell(block("Xidmət göstərən", "HesabPro\nhesabpro.az", label, text));
+            parties.addCell(block("Xidmət göstərən", "HesabPro\nhesabpro.cloud", label, text));
             StringBuilder buyer = new StringBuilder(nz(r.storeName()));
             if (r.ownerName() != null) buyer.append("\n").append(r.ownerName());
             if (r.storePhone() != null) buyer.append("\n").append(r.storePhone());

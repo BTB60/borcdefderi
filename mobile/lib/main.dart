@@ -10,6 +10,7 @@ import 'screens/onboarding_screen.dart';
 import 'screens/password_screens.dart';
 import 'screens/subscription_expired_screen.dart';
 import 'state/notification_alerts.dart';
+import 'state/push.dart';
 import 'state/session.dart';
 import 'theme.dart';
 
@@ -18,6 +19,7 @@ Future<void> main() async {
   final api = ApiClient(baseUrl: apiBaseUrl)..warmUp();
   final session = Session(api: api, tokens: SecureTokenStore());
   NotificationAlerts(session).start();
+  Push.start(session); // instant alerts when the Firebase keys are built in; otherwise nothing changes
   final onboarding = await OnboardingScreen.shouldShow();
   runApp(BorcdefteriApp(session: session, showOnboarding: onboarding));
 }

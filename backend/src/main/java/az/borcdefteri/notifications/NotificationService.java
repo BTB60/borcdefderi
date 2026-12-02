@@ -1,8 +1,11 @@
 package az.borcdefteri.notifications;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.OffsetDateTime;
 import java.util.Collection;
@@ -21,9 +24,11 @@ public class NotificationService {
     public record StoredNotification(UUID id, String kind, String title, String message, OffsetDateTime createdAt) {}
 
     private final JdbcClient jdbc;
+    private final ObjectProvider<PushService> push;
 
-    public NotificationService(JdbcClient jdbc) {
+    public NotificationService(JdbcClient jdbc, ObjectProvider<PushService> push) {
         this.jdbc = jdbc;
+        this.push = push;
     }
 
     /** Called inside the caller's transaction, so the notification exists only if the action committed. */
@@ -35,6 +40,20 @@ public class NotificationService {
                 .param("id", UUID.randomUUID()).param("storeId", storeId).param("kind", kind)
                 .param("title", title).param("message", message)
                 .update();
+        // wake the phones once the action is saved (a rolled-back action sends nothing)
+        PushService p = push.getIfAvailable();
+        if (p == null || !p.enabled()) return;
+        Runnable send = () -> p.notifyStore(storeId, kind, title, message);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    send.run();
+                }
+            });
+        } else {
+            send.run();
+        }
     }
 
     public List<StoredNotification> recent(UUID storeId, OffsetDateTime since) {

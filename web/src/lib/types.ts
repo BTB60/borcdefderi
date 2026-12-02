@@ -438,6 +438,8 @@ export interface AdminStore {
   branchCount?: number;
   /** The owner deleted this branch ("Filialı sil"): closed, data kept; "Bərpa et" brings it back. */
   closedAt?: string | null;
+  /** "Mağazanı sil" is allowed: suspended or subscription ran out, no open branches. */
+  deletable?: boolean;
   /** Churn signals: last sale, sales this week, "Satış dayanıb", "Bitir, amma istifadə edir". */
   lastSaleAt?: string | null;
   salesThisWeek?: number;

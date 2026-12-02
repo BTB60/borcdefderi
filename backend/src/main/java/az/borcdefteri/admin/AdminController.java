@@ -113,6 +113,12 @@ public class AdminController {
         return storesAdmin.cancelSubscription(id, req == null ? null : req.reason());
     }
 
+    /** "Mağazanı sil": a suspended store or one whose subscription ran out — data wiped, store gone from the lists. */
+    @PostMapping("/stores/{id}/delete")
+    public Map<String, Object> deleteStore(@PathVariable UUID id, @Valid @RequestBody ResetDataRequest req) {
+        return storesAdmin.deleteStore(id, req.confirmName());
+    }
+
     /** Wipes the store's business data; the account, employees and subscription stay. */
     @PostMapping("/stores/{id}/reset-data")
     public Map<String, Object> resetData(@PathVariable UUID id, @Valid @RequestBody ResetDataRequest req) {

@@ -8,6 +8,7 @@ import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { AuthResponse } from "@/lib/types";
 import { Alert, Button, Field, Input } from "@/components/ui";
+import { PhoneInput } from "@/components/PhoneInput";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -67,7 +68,7 @@ export default function RegisterPage() {
               <Input type="password" required value={form.password} onChange={set("password")} autoComplete="new-password" />
             </Field>
             <Field label="Telefon" error={fields.phone}>
-              <Input value={form.phone} onChange={set("phone")} placeholder="+994 50 000 00 00" />
+              <PhoneInput value={form.phone} onChange={(phone) => setForm({ ...form, phone })} />
             </Field>
           </div>
           <div className="space-y-5 sm:col-span-1">
@@ -76,7 +77,7 @@ export default function RegisterPage() {
               <Input required value={form.storeName} onChange={set("storeName")} />
             </Field>
             <Field label="Mağazanın telefonu" error={fields.storePhone}>
-              <Input value={form.storePhone} onChange={set("storePhone")} />
+              <PhoneInput value={form.storePhone} onChange={(storePhone) => setForm({ ...form, storePhone })} />
             </Field>
             <Field label="Ünvan">
               <Input value={form.storeAddress} onChange={set("storeAddress")} />

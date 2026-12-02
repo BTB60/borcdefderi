@@ -320,6 +320,7 @@ function StoresTab({ onError, onNotice }: TabProps) {
                       <div className={`font-medium ${red ? "text-rose-700" : "text-navy-800"}`}>{s.name}</div>
                       <div className="text-xs text-slate-400">{formatDate(s.createdAt)}</div>
                       {s.branchOfName && <div className="mt-1 text-xs text-violet-700">📍 Filial · {s.branchOfName}</div>}
+                      {s.closedAt && <span className="mt-1 inline-block"><Badge tone="rose">Filial silinib · {formatDate(s.closedAt)}</Badge></span>}
                       {(s.branchCount ?? 0) > 0 && <div className="mt-1 text-xs text-violet-700">🏠 {s.branchCount} filial</div>}
                       {(s.tags?.length ?? 0) > 0 && (
                         <div className="mt-1 flex flex-wrap gap-1">{s.tags!.map((t) => <Badge key={t} tone={tagTone(t)}>{t}</Badge>)}</div>

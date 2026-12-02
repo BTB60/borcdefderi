@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td, Th, Textarea } from "@/components/ui";
+import { PhoneInput } from "@/components/PhoneInput";
 import { ApiError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDateTime, formatMoney } from "@/lib/format";
@@ -269,7 +270,7 @@ function CreateModal({ couriers, onClose, onSaved }: { couriers: Courier[]; onCl
       <form id="delivery-form" onSubmit={submit} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Alıcının adı"><Input required maxLength={150} value={form.recipientName} onChange={(e) => setForm({ ...form, recipientName: e.target.value })} /></Field>
-          <Field label="Telefon"><Input required maxLength={30} value={form.recipientPhone} onChange={(e) => setForm({ ...form, recipientPhone: e.target.value })} placeholder="050 123 45 67" /></Field>
+          <Field label="Telefon"><PhoneInput required value={form.recipientPhone} onChange={(recipientPhone) => setForm({ ...form, recipientPhone })} /></Field>
         </div>
         <Field label="Ünvan"><Textarea required rows={2} maxLength={500} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
         <div className="grid gap-3 sm:grid-cols-2">

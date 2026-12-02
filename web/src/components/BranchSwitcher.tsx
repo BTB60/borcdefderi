@@ -6,11 +6,11 @@ import { api } from "@/lib/api";
 export type Branch = { id: string; name: string; address: string | null; phone: string | null; current: boolean; main: boolean; subscriptionActive: boolean; subscriptionEnds: string | null };
 
 /** Switch the whole app to another branch (owner with more than one branch). */
-export async function switchBranch(id: string) {
+export async function switchBranch(id: string, to = "/dashboard") {
   await api(`/api/branches/${id}/switch`, { method: "POST" });
   // every page and cache belongs to one branch: start clean
   try { localStorage.removeItem("pos_cache_products"); localStorage.removeItem("pos_cache_customers"); localStorage.removeItem("hp_free_item"); } catch { /* ignore */ }
-  window.location.assign("/dashboard");
+  window.location.assign(to);
 }
 
 /**

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Spinner, Table, Td, Th, useConfirm } from "@/components/ui";
+import { PhoneInput } from "@/components/PhoneInput";
 import { TemporaryPasswordModal, type TemporaryPassword } from "@/components/PasswordReset";
 import { ApiError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -237,7 +238,7 @@ function CreateEmployeeModal({ onClose, onSaved }: { onClose: () => void; onSave
         <Field label="Müvəqqəti şifrə" hint="Ən azı 8 simvol. İşçi ilk girişdən sonra dəyişdirə bilər." error={errors.password}>
           <Input type="password" required minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="new-password" />
         </Field>
-        <Field label="Telefon"><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
+        <Field label="Telefon"><PhoneInput value={form.phone} onChange={(phone) => setForm({ ...form, phone })} /></Field>
         <JobPicker value={job} onPick={pickJob} />
         <PayFields value={pay} onChange={setPay} error={errors.payRate} />
         <PermissionChecks value={perms} onChange={setPerms} options={EMPLOYEE_PERMISSIONS} />

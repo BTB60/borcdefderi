@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Spinner, StatCard, Table, Td, Th } from "@/components/ui";
+import { PhoneInput } from "@/components/PhoneInput";
 import { ApiError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDateTime, formatMoney } from "@/lib/format";
@@ -138,7 +139,7 @@ function CardModal({ card, onClose, onSaved }: { card: LoyaltyCard | null; onClo
         <Field label="Ad" error={fields.firstName}><Input required autoFocus maxLength={60} value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} /></Field>
         <Field label="Soyad" error={fields.lastName}><Input required maxLength={60} value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></Field>
         <Field label="Ata adı"><Input maxLength={60} value={form.patronymic} onChange={(e) => setForm({ ...form, patronymic: e.target.value })} placeholder="məs. Rauf qızı" /></Field>
-        <Field label="Telefon nömrəsi" error={fields.phone}><Input required maxLength={30} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="050 123 45 67" /></Field>
+        <Field label="Telefon nömrəsi" error={fields.phone}><PhoneInput required value={form.phone} onChange={(phone) => setForm({ ...form, phone })} /></Field>
         <Field label="Kartın faizi (%)" error={fields.percent} hint="Hər alışın ödənilən hissəsindən bu qədər bonus yığılır (0–50)">
           <Input required type="number" min="0" max="50" step="0.5" value={form.percent} onChange={(e) => setForm({ ...form, percent: e.target.value })} />
         </Field>

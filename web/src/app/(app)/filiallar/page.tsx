@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Table, Td, Th } from "@/components/ui";
+import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Table, Td, Th, useConfirm } from "@/components/ui";
+import { PhoneInput } from "@/components/PhoneInput";
 import { switchBranch, type Branch } from "@/components/BranchSwitcher";
 import { ApiError, api } from "@/lib/api";
 import { formatDate, formatMoney, todayBaku } from "@/lib/format";
@@ -72,17 +73,88 @@ export default function BranchesPage() {
                     {[b.address, b.phone].filter(Boolean).join(" · ") || "—"} · {b.subscriptionActive ? `abunə ${formatDate(b.subscriptionEnds)}-dək` : <span className="text-rose-600">abunə yoxdur</span>}
                   </p>
                 </div>
-                {b.current ? <Badge tone="navy">Hazırda buradasınız</Badge> : <Button variant="outline" onClick={() => void switchBranch(b.id)}>Bu filiala keç</Button>}
+                {b.current ? <Badge tone="navy">Hazırda buradasınız</Badge>
+                  : b.subscriptionActive ? <Button variant="outline" onClick={() => void switchBranch(b.id)}>Bu filiala keç</Button>
+                  : <Button variant="gold" onClick={() => void switchBranch(b.id, "/abunelik")}>Abunəni ödə</Button>}
               </li>
             ))}
           </ul>
-          <NewBranch onDone={(b) => { setNotice(`“${b.name}” filialı açıldı. Keçid edib malları və abunəni qurun.`); void loadBranches(); }} />
+          <NewBranch onDone={(b) => { setNotice(`“${b.name}” filialı yaradıldı. İşə başlaması üçün “Abunəni ödə” ilə paket seçib ödəniş edin — təsdiqdən sonra filial aktiv olur.`); void loadBranches(); }} />
         </Card>
         {current && branches.length > 1 && (
           <TransferCard from={current} targets={branches.filter((b) => !b.current)} onDone={(m) => { setNotice(m); setDate(todayBaku()); void loadBranches(); }} />
         )}
       </div>
+
+      {branches.some((b) => !b.main) && <DangerZone branches={branches.filter((b) => !b.main)} />}
     </>
+  );
+}
+
+/**
+ * Təhlükəli zona: deleting a branch. The owner picks it, types its name and the password, and confirms once more.
+ * The branch disappears for everyone; its data is kept and the HesabPro admin can bring it back.
+ */
+function DangerZone({ branches }: { branches: Branch[] }) {
+  const [id, setId] = useState("");
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
+  const target = branches.find((b) => b.id === id);
+  const nameOk = !!target && name.trim().toLowerCase() === target.name.trim().toLowerCase();
+
+  async function remove() {
+    if (!target) return;
+    const ok = await confirm(
+      <>“<strong>{target.name}</strong>” filialı silinsin? Filial sizdən və işçilərdən gizlənəcək, işçilər oraya girə bilməyəcək.
+        {target.subscriptionActive && <> Filialın qalan abunə müddəti geri qaytarılmır.</>}</>,
+      { title: "Filialı sil", confirmLabel: "Bəli, sil", danger: true },
+    );
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/branches/${target.id}/close`, { method: "POST", json: { confirmName: name, password } });
+      // the page (and every cache) belonged to a branch: start clean in the store we are in now
+      try { localStorage.removeItem("pos_cache_products"); localStorage.removeItem("pos_cache_customers"); } catch { /* ignore */ }
+      window.location.assign(target.current ? "/dashboard" : "/filiallar");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Filial silinmədi");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="mt-8 rounded-2xl border-2 border-rose-200 bg-rose-50/50 p-5">
+      {confirmDialog}
+      <h2 className="font-serif text-lg font-semibold text-rose-700">Təhlükəli zona</h2>
+      <p className="mt-1 text-sm text-rose-800/80">
+        Filialı silmək: filial siyahıdan, menyudan və hesabatlardan çıxır, onun işçiləri daxil ola bilmir. Mallar, satışlar və
+        borclar bazada qalır — səhvən silsəniz, HesabPro dəstəyi bərpa edə bilər. Əsas mağaza burada silinmir.
+      </p>
+      {error && <div className="mt-3"><Alert>{error}</Alert></div>}
+      <div className="mt-4 grid gap-3 md:grid-cols-3">
+        <Field label="Silinəcək filial">
+          <Select value={id} onChange={(e) => { setId(e.target.value); setName(""); }}>
+            <option value="">— seçin —</option>
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}{b.current ? " (hazırda buradasınız)" : ""}</option>)}
+          </Select>
+        </Field>
+        <Field label={target ? `Təsdiq: “${target.name}” yazın` : "Təsdiq üçün filialın adı"}>
+          <Input value={name} disabled={!target} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+        </Field>
+        <Field label="Şifrəniz">
+          <Input type="password" value={password} disabled={!target} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+        </Field>
+      </div>
+      <div className="mt-4">
+        <Button variant="danger" disabled={busy || !nameOk || !password} onClick={() => void remove()}>
+          {busy ? "Silinir…" : "Filialı sil"}
+        </Button>
+      </div>
+    </section>
   );
 }
 
@@ -113,10 +185,11 @@ function NewBranch({ onDone }: { onDone: (b: Branch) => void }) {
       <Field label="Filialın adı"><Input required minLength={2} maxLength={150} value={name} onChange={(e) => setName(e.target.value)} placeholder="məs. Yasamal filialı" /></Field>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Ünvan"><Input value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
-        <Field label="Telefon"><Input value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+        <Field label="Telefon"><PhoneInput value={phone} onChange={setPhone} /></Field>
       </div>
-      <p className="text-xs text-slate-500">Hər filialın öz malları, anbarı, kassası, müştəriləri və abunəsi olur. Malları buradan “Mal göndər” ilə köçürə bilərsiniz.</p>
-      <div className="flex gap-2"><Button type="submit" variant="gold" disabled={busy}>Filial aç</Button><Button variant="ghost" onClick={() => setOpen(false)}>Ləğv et</Button></div>
+      <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-600/15">Filial ödənişlidir: hər filialın öz abunəsi olur, pulsuz sınaq verilmir. Filial yaradılandan sonra paket seçib ödəniş edirsiniz; ödəniş təsdiqlənəndə filial işə başlayır.</p>
+      <p className="text-xs text-slate-500">Hər filialın öz malları, anbarı, kassası və müştəriləri olur. Malları buradan “Mal göndər” ilə köçürə bilərsiniz.</p>
+      <div className="flex gap-2"><Button type="submit" variant="gold" disabled={busy}>Filial yarat</Button><Button variant="ghost" onClick={() => setOpen(false)}>Ləğv et</Button></div>
     </form>
   );
 }

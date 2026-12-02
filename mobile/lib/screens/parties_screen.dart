@@ -9,6 +9,7 @@ import '../format.dart';
 import '../models/models.dart';
 import '../state/session.dart';
 import '../theme.dart';
+import '../phone.dart';
 import 'campaign_screen.dart';
 import 'common.dart';
 import 'account_sheet.dart';
@@ -281,7 +282,7 @@ class _PartyForm extends StatefulWidget {
 class _PartyFormState extends State<_PartyForm> {
   final _formKey = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.party?.name ?? '');
-  late final _phone = TextEditingController(text: widget.party?.phone ?? '');
+  late final _phone = TextEditingController(text: phoneLocalText(widget.party?.phone));
   late final _note = TextEditingController(text: widget.party?.note ?? '');
   late final _discount = TextEditingController(
       text: (widget.party?.discountPercent ?? 0) > 0 ? widget.party!.discountPercent.toString().replaceAll(RegExp(r'\.0$'), '') : '');
@@ -290,7 +291,6 @@ class _PartyFormState extends State<_PartyForm> {
   bool _busy = false;
   String? _error;
 
-  static final _phonePattern = RegExp(r'^[+0-9 ()-]{0,30}$');
 
   @override
   void dispose() {
@@ -310,7 +310,7 @@ class _PartyFormState extends State<_PartyForm> {
     });
     final body = {
       'name': _name.text.trim(),
-      'phone': _phone.text.trim().isEmpty ? null : _phone.text.trim(),
+      'phone': storedPhone(_phone.text),
       'note': _note.text.trim().isEmpty ? null : _note.text.trim(),
       if (widget.isCustomer) 'discountPercent': double.tryParse(_discount.text.trim().replaceAll(',', '.')) ?? 0,
       if (widget.isCustomer && _limit.text.trim().isNotEmpty) 'creditLimit': _limit.text.trim().replaceAll(',', '.'),
@@ -355,8 +355,9 @@ class _PartyFormState extends State<_PartyForm> {
         TextFormField(
           controller: _phone,
           keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(labelText: 'Telefon (istəyə bağlı)', hintText: '+994 50 123 45 67'),
-          validator: (v) => _phonePattern.hasMatch((v ?? '').trim()) ? null : 'Telefon nömrəsi düzgün deyil',
+          inputFormatters: azPhoneFormatters,
+          decoration: azPhoneDecoration('Telefon (istəyə bağlı)'),
+          validator: validateAzPhone,
         ),
         const SizedBox(height: 14),
         TextFormField(

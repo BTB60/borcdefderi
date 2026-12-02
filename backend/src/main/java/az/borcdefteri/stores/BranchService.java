@@ -3,12 +3,13 @@ package az.borcdefteri.stores;
 import az.borcdefteri.audit.AuditService;
 import az.borcdefteri.common.ApiException;
 import az.borcdefteri.common.Money;
+import az.borcdefteri.common.Passwords;
 import az.borcdefteri.inventory.InventoryService;
 import az.borcdefteri.reports.DaySummaryService;
-import az.borcdefteri.subscriptions.PromoService;
 import az.borcdefteri.tenant.CurrentMember;
 import az.borcdefteri.tenant.TenantService;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -48,16 +49,18 @@ public class BranchService {
     private final JdbcClient jdbc;
     private final TenantService tenant;
     private final AuditService audit;
-    private final PromoService promos;
     private final InventoryService inventory;
     private final DaySummaryService days;
+    private final PasswordEncoder passwords;
 
-    public BranchService(JdbcClient jdbc, TenantService tenant, AuditService audit, PromoService promos,
-                         InventoryService inventory, DaySummaryService days) {
+    public record CloseRequest(String confirmName, String password) {}
+
+    public BranchService(JdbcClient jdbc, TenantService tenant, AuditService audit,
+                         InventoryService inventory, DaySummaryService days, PasswordEncoder passwords) {
+        this.passwords = passwords;
         this.jdbc = jdbc;
         this.tenant = tenant;
         this.audit = audit;
-        this.promos = promos;
         this.inventory = inventory;
         this.days = days;
     }
@@ -88,14 +91,17 @@ public class BranchService {
                 }).list();
     }
 
-    /** Opens a new branch (a new store of the same owner) — the owner stays in the current one. */
+    /**
+     * Opens a new branch (a new store of the same owner) — the owner stays in the current one. The branch starts
+     * without a subscription: the owner switches there, picks a package and sends the payment; the admin approves it.
+     */
     @PostMapping("/api/branches")
     @Transactional
     public Branch create(@RequestBody NewBranch req) {
         CurrentMember m = tenant.requireOwner();
         String name = req.name() == null ? "" : req.name().trim();
         if (name.length() < 2 || name.length() > 150) throw ApiException.badRequest("INVALID_NAME", "Filialın adını yazın");
-        long count = jdbc.sql("SELECT COUNT(*) FROM store_members WHERE user_id = :u AND role = 'STORE_OWNER'")
+        long count = jdbc.sql("SELECT COUNT(*) FROM store_members WHERE user_id = :u AND role = 'STORE_OWNER' AND active")
                 .param("u", m.userId()).query(Long.class).single();
         if (count >= MAX_BRANCHES) throw ApiException.conflict("TOO_MANY_BRANCHES", "Ən çox " + MAX_BRANCHES + " filial ola bilər");
         UUID root = jdbc.sql("SELECT COALESCE(branch_of, id) FROM stores WHERE id = :s").param("s", m.storeId()).query(UUID.class).single();
@@ -110,8 +116,51 @@ public class BranchService {
                 """).param("id", UUID.randomUUID()).param("s", storeId).param("u", m.userId()).update();
         audit.log(m.storeId(), m.userId(), "BRANCH_CREATED", "STORE", storeId.toString(), "Yeni filial: " + name);
         audit.log(storeId, m.userId(), "STORE_REGISTERED", "STORE", storeId.toString(), "Filial açıldı (" + m.storeName() + " mağazasından)");
-        promos.startTrial(storeId, m.userId());
+        // no free trial: a branch is paid — it works once its own subscription is paid and approved
         return list().stream().filter(b -> b.id().equals(storeId)).findFirst().orElseThrow();
+    }
+
+    /**
+     * "Filialı sil" (Təhlükəli zona): closes a branch of the owner. The main store cannot be closed here (that is
+     * account deletion). The owner types the branch's name and the password. Nothing is erased: the branch is
+     * SUSPENDED with closed_at set and all its memberships (owner and employees) are deactivated, so it disappears
+     * from every screen; its data stays and the platform admin can restore it. Closing the branch one is in moves
+     * the owner to the main store. Paid time left on the branch is not refunded.
+     */
+    @PostMapping("/api/branches/{id}/close")
+    @Transactional
+    public List<Branch> close(@PathVariable UUID id, @RequestBody CloseRequest req) {
+        CurrentMember m = owner();
+        record Target(String name, UUID branchOf) {}
+        Target t = jdbc.sql("""
+                SELECT s.name, s.branch_of FROM store_members sm JOIN stores s ON s.id = sm.store_id
+                WHERE sm.user_id = :u AND sm.store_id = :s AND sm.role = 'STORE_OWNER' AND sm.active AND s.status = 'ACTIVE'
+                """).param("u", m.userId()).param("s", id)
+                .query((rs, n) -> new Target(rs.getString("name"), rs.getObject("branch_of", UUID.class)))
+                .optional().orElseThrow(() -> ApiException.notFound("Filial tapılmadı"));
+        if (t.branchOf() == null) {
+            throw ApiException.badRequest("MAIN_STORE", "Əsas mağaza burada silinmir — hesabı silmək üçün Parametrlər bölməsinə baxın");
+        }
+        String typed = req == null || req.confirmName() == null ? "" : req.confirmName().trim();
+        if (!typed.equalsIgnoreCase(t.name().trim())) {
+            throw ApiException.badRequest("CONFIRM_NAME", "Təsdiq üçün filialın adını dəqiq yazın");
+        }
+        String hash = jdbc.sql("SELECT password_hash FROM users WHERE id = :u").param("u", m.userId()).query(String.class).single();
+        String password = req.password();
+        if (password == null || !Passwords.fitsBcrypt(password) || !passwords.matches(password, hash)) {
+            throw ApiException.badRequest("WRONG_PASSWORD", "Şifrə yanlışdır");
+        }
+        boolean wasCurrent = id.equals(m.storeId());
+        jdbc.sql("UPDATE stores SET status = 'SUSPENDED', closed_at = now(), closed_by = :u WHERE id = :s")
+                .param("u", m.userId()).param("s", id).update();
+        jdbc.sql("UPDATE store_members SET active = FALSE, is_current = FALSE WHERE store_id = :s").param("s", id).update();
+        if (wasCurrent) {
+            jdbc.sql("UPDATE store_members SET is_current = TRUE WHERE user_id = :u AND store_id = :root")
+                    .param("u", m.userId()).param("root", t.branchOf()).update();
+        }
+        audit.log(id, m.userId(), "BRANCH_CLOSED", "STORE", id.toString(), "Filial silindi (bağlandı): " + t.name());
+        audit.log(t.branchOf(), m.userId(), "BRANCH_CLOSED", "STORE", id.toString(), "Filial silindi: " + t.name());
+        return list();
     }
 
     /** Makes another branch the current one: every screen then shows that branch. */

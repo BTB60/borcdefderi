@@ -5,7 +5,6 @@ import az.borcdefteri.common.ApiException;
 import az.borcdefteri.common.Money;
 import az.borcdefteri.inventory.InventoryService;
 import az.borcdefteri.reports.DaySummaryService;
-import az.borcdefteri.subscriptions.PromoService;
 import az.borcdefteri.tenant.CurrentMember;
 import az.borcdefteri.tenant.TenantService;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -48,16 +47,14 @@ public class BranchService {
     private final JdbcClient jdbc;
     private final TenantService tenant;
     private final AuditService audit;
-    private final PromoService promos;
     private final InventoryService inventory;
     private final DaySummaryService days;
 
-    public BranchService(JdbcClient jdbc, TenantService tenant, AuditService audit, PromoService promos,
+    public BranchService(JdbcClient jdbc, TenantService tenant, AuditService audit,
                          InventoryService inventory, DaySummaryService days) {
         this.jdbc = jdbc;
         this.tenant = tenant;
         this.audit = audit;
-        this.promos = promos;
         this.inventory = inventory;
         this.days = days;
     }
@@ -88,7 +85,10 @@ public class BranchService {
                 }).list();
     }
 
-    /** Opens a new branch (a new store of the same owner) — the owner stays in the current one. */
+    /**
+     * Opens a new branch (a new store of the same owner) — the owner stays in the current one. The branch starts
+     * without a subscription: the owner switches there, picks a package and sends the payment; the admin approves it.
+     */
     @PostMapping("/api/branches")
     @Transactional
     public Branch create(@RequestBody NewBranch req) {
@@ -110,7 +110,7 @@ public class BranchService {
                 """).param("id", UUID.randomUUID()).param("s", storeId).param("u", m.userId()).update();
         audit.log(m.storeId(), m.userId(), "BRANCH_CREATED", "STORE", storeId.toString(), "Yeni filial: " + name);
         audit.log(storeId, m.userId(), "STORE_REGISTERED", "STORE", storeId.toString(), "Filial açıldı (" + m.storeName() + " mağazasından)");
-        promos.startTrial(storeId, m.userId());
+        // no free trial: a branch is paid — it works once its own subscription is paid and approved
         return list().stream().filter(b -> b.id().equals(storeId)).findFirst().orElseThrow();
     }
 

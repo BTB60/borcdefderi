@@ -23,7 +23,8 @@ class BranchTest extends IntegrationTestBase {
         get(owner, "/api/branches").andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].main", is(true)))
                 .andExpect(jsonPath("$[0].current", is(true)));
         String branch = body(post(owner, "/api/branches", Map.of("name", "Yasamal filialı", "address", "Yasamal"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.current", is(false))).andExpect(jsonPath("$.main", is(false))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.current", is(false))).andExpect(jsonPath("$.main", is(false)))
+                .andExpect(jsonPath("$.subscriptionActive", is(false)))) // a branch is paid: no free trial
                 .get("id").asText();
         get(owner, "/api/branches").andExpect(jsonPath("$", hasSize(2)));
 

@@ -73,11 +73,13 @@ export default function BranchesPage() {
                     {[b.address, b.phone].filter(Boolean).join(" · ") || "—"} · {b.subscriptionActive ? `abunə ${formatDate(b.subscriptionEnds)}-dək` : <span className="text-rose-600">abunə yoxdur</span>}
                   </p>
                 </div>
-                {b.current ? <Badge tone="navy">Hazırda buradasınız</Badge> : <Button variant="outline" onClick={() => void switchBranch(b.id)}>Bu filiala keç</Button>}
+                {b.current ? <Badge tone="navy">Hazırda buradasınız</Badge>
+                  : b.subscriptionActive ? <Button variant="outline" onClick={() => void switchBranch(b.id)}>Bu filiala keç</Button>
+                  : <Button variant="gold" onClick={() => void switchBranch(b.id, "/abunelik")}>Abunəni ödə</Button>}
               </li>
             ))}
           </ul>
-          <NewBranch onDone={(b) => { setNotice(`“${b.name}” filialı açıldı. Keçid edib malları və abunəni qurun.`); void loadBranches(); }} />
+          <NewBranch onDone={(b) => { setNotice(`“${b.name}” filialı yaradıldı. İşə başlaması üçün “Abunəni ödə” ilə paket seçib ödəniş edin — təsdiqdən sonra filial aktiv olur.`); void loadBranches(); }} />
         </Card>
         {current && branches.length > 1 && (
           <TransferCard from={current} targets={branches.filter((b) => !b.current)} onDone={(m) => { setNotice(m); setDate(todayBaku()); void loadBranches(); }} />
@@ -116,8 +118,9 @@ function NewBranch({ onDone }: { onDone: (b: Branch) => void }) {
         <Field label="Ünvan"><Input value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
         <Field label="Telefon"><PhoneInput value={phone} onChange={setPhone} /></Field>
       </div>
-      <p className="text-xs text-slate-500">Hər filialın öz malları, anbarı, kassası, müştəriləri və abunəsi olur. Malları buradan “Mal göndər” ilə köçürə bilərsiniz.</p>
-      <div className="flex gap-2"><Button type="submit" variant="gold" disabled={busy}>Filial aç</Button><Button variant="ghost" onClick={() => setOpen(false)}>Ləğv et</Button></div>
+      <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-600/15">Filial ödənişlidir: hər filialın öz abunəsi olur, pulsuz sınaq verilmir. Filial yaradılandan sonra paket seçib ödəniş edirsiniz; ödəniş təsdiqlənəndə filial işə başlayır.</p>
+      <p className="text-xs text-slate-500">Hər filialın öz malları, anbarı, kassası və müştəriləri olur. Malları buradan “Mal göndər” ilə köçürə bilərsiniz.</p>
+      <div className="flex gap-2"><Button type="submit" variant="gold" disabled={busy}>Filial yarat</Button><Button variant="ghost" onClick={() => setOpen(false)}>Ləğv et</Button></div>
     </form>
   );
 }

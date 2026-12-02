@@ -127,6 +127,7 @@ const ACTION_LABEL: Record<string, string> = {
   PAYMENT_SETTINGS_UPDATED: "Ödəniş ayarları dəyişdirildi",
   SUBSCRIPTION_CANCELLED: "Abunəlik dayandırıldı",
   STORE_DATA_RESET: "Mağazanın məlumatları sıfırlandı",
+  STORE_DATA_PURGED: "Admin məlumat bölməsini sildi",
   OPERATION_DELETED: "Admin əməliyyatı sildi",
   DEBT_CANCELLED: "Borc silindi",
   DEBT_INCREASE_CANCELLED: "Borc artımı ləğv edildi",

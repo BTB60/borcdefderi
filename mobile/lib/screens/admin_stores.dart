@@ -14,13 +14,15 @@ DateTime? _date(Object? v) => v == null ? null : DateTime.tryParse('$v');
 
 /// Parts of a store's data the admin can wipe one by one (the server pulls in what they depend on).
 const _purgeParts = [
-  ('STOCK', 'Anbar qalığı və hərəkətləri', 'məhsullar qalır, qalıq 0 olur'),
-  ('PRODUCTS', 'Məhsullar və kateqoriyalar', 'anbar və satışlar da silinir'),
+  ('SUPPLIERS', 'Tədarükçülər', 'onların borcları da silinir; müştərilər qalır'),
+  ('SUPPLIER_DEBTS', 'Tədarükçü borcları və ödənişləri', 'tədarükçülər qalır'),
+  ('CUSTOMERS', 'Müştərilər', 'onların borcları da silinir; tədarükçülər qalır'),
+  ('CUSTOMER_DEBTS', 'Müştəri borcları və ödənişləri', 'müştərilər qalır'),
   ('SALES', 'Satışlar və qaytarmalar', 'mal anbara qayıdır, satış borcları çıxılır'),
-  ('DEBTS', 'Borclar və ödənişlər', ''),
+  ('PRODUCTS', 'Məhsullar və kateqoriyalar', 'anbar və satışlar da silinir'),
+  ('STOCK', 'Anbar qalığı və hərəkətləri', 'məhsullar qalır, qalıq 0 olur'),
   ('CASH', 'Kassa əməliyyatları', 'hesablar qalır, balans 0 olur'),
   ('EXPENSES', 'Xərclər və büdcə', ''),
-  ('CUSTOMERS', 'Müştərilər və şirkətlər', 'borclar və satışlar da silinir'),
   ('POCKET', 'Cib pulu', ''),
 ];
 
@@ -945,6 +947,7 @@ class _AdminStoreScreenState extends State<AdminStoreScreen> {
       'STORE_SUSPENDED': 'Mağaza dayandırıldı',
       'STORE_ACTIVATED': 'Mağaza bərpa edildi',
       'STORE_DATA_RESET': 'Məlumatlar sıfırlandı',
+      'STORE_DATA_PURGED': 'Məlumat bölməsi silindi',
       'CUSTOMER_CREATED': 'Müştəri əlavə edildi',
       'DEBT_CREATED': 'Borc əlavə edildi',
       'PAYMENT_RECORDED': 'Ödəniş qəbul edildi',
@@ -962,7 +965,7 @@ class _AdminStoreScreenState extends State<AdminStoreScreen> {
                 final a = log[i];
                 return ListTile(
                   dense: true,
-                  tileColor: a['action'] == 'STORE_DATA_RESET' ? Colors.red.shade50 : null,
+                  tileColor: a['action'] == 'STORE_DATA_RESET' || a['action'] == 'STORE_DATA_PURGED' ? Colors.red.shade50 : null,
                   title: Text(labels[a['action']] ?? '${a['action']}', style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text([a['actorName'], a['details']].whereType<String>().join(' · '), maxLines: 3),
                   trailing: Text(formatDateTime(_date(a['createdAt'])!), style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),

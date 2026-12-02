@@ -20,19 +20,41 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Platform admin: wipes chosen parts of a store's data (stock, sales, debts, cash, expenses, customers, pocket money)
+ * Platform admin: deletes chosen parts of a store's data one by one (sales, customer debts, supplier debts, expenses,
+ * cash, stock, products, customers, suppliers, pocket money)
  * and finds / deletes single operations by sale number, receipt number or party name. Every delete runs inside the
  * store's purge transaction (see V19) so the append-only tables let it through, and is written to the audit log.
  */
 @Service
 public class AdminPurgeService {
 
-    /** Parts an admin can wipe; some pull in others because rows reference them. */
-    public static final List<String> PARTS = List.of("STOCK", "PRODUCTS", "SALES", "DEBTS", "CASH", "EXPENSES", "CUSTOMERS", "POCKET");
+    /**
+     * One part of a store's data the admin can delete on its own. {@code implies} are parts that must go with it
+     * because their rows cannot live without this one ({@code why} says so in the UI). Listed in execution order.
+     */
+    public record Part(String key, String label, List<String> implies, String why) {}
 
-    private static final Map<String, List<String>> IMPLIES = Map.of(
-            "PRODUCTS", List.of("STOCK", "SALES"),
-            "CUSTOMERS", List.of("SALES", "DEBTS"));
+    public static final List<Part> PART_DEFS = List.of(
+            new Part("SALES", "Satışlar və qaytarmalar", List.of(), null),
+            new Part("CUSTOMER_DEBTS", "Müştəri borcları və ödənişləri", List.of(), null),
+            new Part("SUPPLIER_DEBTS", "Tədarükçü borcları və ödənişləri", List.of(), null),
+            new Part("EXPENSES", "Xərclər, büdcə, təkrarlanan xərclər", List.of(), null),
+            new Part("CASH", "Kassa əməliyyatları", List.of(), null),
+            new Part("STOCK", "Anbar qalığı və hərəkətləri", List.of(), null),
+            new Part("PRODUCTS", "Məhsullar və kateqoriyalar", List.of("STOCK", "SALES"),
+                    "satış sətirləri və anbar hərəkətləri məhsullara bağlıdır"),
+            new Part("CUSTOMERS", "Müştərilər", List.of("CUSTOMER_DEBTS"), "müştəri borcu müştərisiz qala bilməz"),
+            new Part("SUPPLIERS", "Tədarükçülər", List.of("SUPPLIER_DEBTS"), "tədarükçü borcu tədarükçüsüz qala bilməz"),
+            new Part("POCKET", "Cib pulu", List.of(), null));
+
+    /** Keys an admin can send. */
+    public static final List<String> PARTS = PART_DEFS.stream().map(Part::key).toList();
+
+    /** Older clients (mobile admin) still send "DEBTS" for both kinds of debt. */
+    private static final Map<String, List<String>> ALIASES = Map.of("DEBTS", List.of("CUSTOMER_DEBTS", "SUPPLIER_DEBTS"));
+
+    private static final String CUSTOMER_DEBT_IDS = "SELECT id FROM debts WHERE store_id = :s AND debt_type = 'CUSTOMER_DEBT'";
+    private static final String SUPPLIER_DEBT_IDS = "SELECT id FROM debts WHERE store_id = :s AND debt_type <> 'CUSTOMER_DEBT'";
 
     private final JdbcClient jdbc;
     private final TenantService tenant;
@@ -46,69 +68,253 @@ public class AdminPurgeService {
 
     // ---------- selective wipe ----------
 
+    /** What deleting the chosen parts would remove, part by part, with the parts pulled in and anything blocking it. */
+    public Map<String, Object> preview(UUID storeId, List<String> requested) {
+        tenant.requireSuperAdmin();
+        String name = jdbc.sql("SELECT name FROM stores WHERE id = :id").param("id", storeId)
+                .query(String.class).optional().orElseThrow(() -> ApiException.notFound("Mağaza tapılmadı"));
+        Map<String, String> parts = resolve(requested);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", storeId);
+        out.put("store", name);
+        out.put("parts", describe(storeId, parts));
+        out.put("blockers", blockers(storeId, parts.keySet()));
+        return out;
+    }
+
     @Transactional
     public Map<String, Object> purge(UUID storeId, List<String> requested, String confirmName) {
         tenant.requireSuperAdmin();
         String name = lockStore(storeId, true, confirmName);
-        if (requested == null || requested.isEmpty()) {
-            throw ApiException.badRequest("NO_PARTS", "Silinəcək ən azı bir bölmə seçin");
+        Map<String, String> parts = resolve(requested);
+        List<String> blockers = blockers(storeId, parts.keySet());
+        if (!blockers.isEmpty()) {
+            throw ApiException.conflict("PURGE_BLOCKED", String.join(" ", blockers));
         }
-        Set<String> parts = new LinkedHashSet<>();
-        for (String p : requested) {
-            if (!PARTS.contains(p)) {
-                throw ApiException.badRequest("INVALID_PART", "Naməlum bölmə: " + p);
-            }
-            parts.add(p);
-            parts.addAll(IMPLIES.getOrDefault(p, List.of()));
-        }
+        // counted before anything goes, so the audit log says what was there
+        List<Map<String, Object>> summary = describe(storeId, parts);
         long rows = 0;
-        if (parts.contains("SALES")) {
-            rows += deleteSales(storeId, jdbc.sql("SELECT id FROM sales WHERE store_id = :s").param("s", storeId).query(UUID.class).list());
-        }
-        if (parts.contains("DEBTS")) {
-            rows += deleteDebts(storeId, jdbc.sql("SELECT id FROM debts WHERE store_id = :s").param("s", storeId).query(UUID.class).list());
-        }
-        if (parts.contains("EXPENSES")) {
-            rows += del("""
-                    DELETE FROM cash_transactions WHERE store_id = :s AND (expense_id IS NOT NULL
-                        OR reverses_id IN (SELECT id FROM cash_transactions WHERE store_id = :s AND expense_id IS NOT NULL))""", storeId);
-            for (String t : List.of("expense_attachments", "expenses", "recurring_expenses", "budgets", "expense_categories")) {
-                rows += del("DELETE FROM " + t + " WHERE store_id = :s", storeId);
-            }
-        }
-        if (parts.contains("CASH")) {
-            rows += del("DELETE FROM cash_transactions WHERE store_id = :s", storeId);
-        }
-        if (parts.contains("STOCK")) {
-            rows += del("DELETE FROM stock_count_lines WHERE store_id = :s", storeId);
-            rows += del("DELETE FROM inventory_movements WHERE store_id = :s", storeId);
-            rows += del("DELETE FROM stock_counts WHERE store_id = :s", storeId);
-            rows += del("DELETE FROM purchases WHERE store_id = :s", storeId); // mal qəbulu (items cascade)
-            jdbc.sql("UPDATE products SET stock_qty = 0, updated_at = now(), version = version + 1 WHERE store_id = :s")
-                    .param("s", storeId).update();
-        }
-        if (parts.contains("PRODUCTS")) {
-            rows += del("DELETE FROM products WHERE store_id = :s", storeId);
-            rows += del("DELETE FROM product_categories WHERE store_id = :s", storeId);
-        }
-        if (parts.contains("CUSTOMERS")) {
-            jdbc.sql("UPDATE products SET supplier_id = NULL WHERE store_id = :s").param("s", storeId).update();
-            for (String t : List.of("customer_notes", "customer_portal_tokens", "customers", "companies")) {
-                rows += del("DELETE FROM " + t + " WHERE store_id = :s", storeId);
-            }
-        }
-        if (parts.contains("POCKET")) {
-            rows += del("DELETE FROM pocket_entries WHERE store_id = :s", storeId);
+        for (Map<String, Object> s : summary) {
+            String key = (String) s.get("key");
+            long n = deletePart(storeId, key);
+            rows += n;
+            s.put("rows", n);
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> items = (List<Map<String, Object>>) s.get("items");
+            String counts = String.join(", ", items.stream().map(i -> i.get("count") + " " + i.get("label")).toList());
+            audit.log(storeId, tenant.currentUserId(), "STORE_DATA_PURGED", key, storeId.toString(),
+                    s.get("label") + " silindi" + (s.get("reason") != null ? " (" + s.get("reason") + ")" : "")
+                            + ": " + counts + " — " + n + " sətir");
         }
         endPurge();
-        audit.log(storeId, tenant.currentUserId(), "STORE_DATA_RESET", "STORE", storeId.toString(),
-                "Seçilmiş məlumatlar silindi: " + String.join(", ", parts) + " (" + rows + " sətir)");
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", storeId);
         out.put("store", name);
-        out.put("parts", parts);
+        out.put("parts", parts.keySet());
+        out.put("summary", summary);
         out.put("rows", rows);
         return out;
+    }
+
+    /** The chosen parts plus what they pull in, in execution order; the value says why a part was pulled in (null if chosen). */
+    private static Map<String, String> resolve(List<String> requested) {
+        if (requested == null || requested.isEmpty()) {
+            throw ApiException.badRequest("NO_PARTS", "Silinəcək ən azı bir bölmə seçin");
+        }
+        Set<String> chosen = new LinkedHashSet<>();
+        for (String p : requested) {
+            if (ALIASES.containsKey(p)) {
+                chosen.addAll(ALIASES.get(p));
+            } else if (PARTS.contains(p)) {
+                chosen.add(p);
+            } else {
+                throw ApiException.badRequest("INVALID_PART", "Naməlum bölmə: " + p);
+            }
+        }
+        Map<String, String> why = new LinkedHashMap<>();
+        for (Part d : PART_DEFS) {
+            if (chosen.contains(d.key())) {
+                for (String imp : d.implies()) {
+                    if (!chosen.contains(imp)) {
+                        why.putIfAbsent(imp, "“" + d.label() + "” seçildiyi üçün: " + d.why());
+                    }
+                }
+            }
+        }
+        Map<String, String> out = new LinkedHashMap<>();
+        for (Part d : PART_DEFS) {
+            if (chosen.contains(d.key()) || why.containsKey(d.key())) {
+                out.put(d.key(), why.get(d.key()));
+            }
+        }
+        return out;
+    }
+
+    /** Reasons the delete must not run; the admin has to choose more first. */
+    private List<String> blockers(UUID storeId, Set<String> parts) {
+        List<String> out = new ArrayList<>();
+        if (parts.contains("CUSTOMERS") && !parts.contains("SALES")) {
+            long credit = count("SELECT COUNT(*) FROM sales WHERE store_id = :s AND customer_id IS NOT NULL AND credit_amount > 0", storeId);
+            if (credit > 0) {
+                out.add(credit + " nisyə satış müştərilərə bağlıdır — nisyə satış müştərisiz qala bilməz. "
+                        + "Müştəriləri silmək üçün “Satışlar və qaytarmalar”ı da seçin.");
+            }
+        }
+        return out;
+    }
+
+    private List<Map<String, Object>> describe(UUID storeId, Map<String, String> parts) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Part d : PART_DEFS) {
+            if (!parts.containsKey(d.key())) {
+                continue;
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("key", d.key());
+            m.put("label", d.label());
+            m.put("reason", parts.get(d.key()));
+            List<Map<String, Object>> items = new ArrayList<>();
+            List<String> keeps = new ArrayList<>();
+            switch (d.key()) {
+                case "SALES" -> {
+                    item(items, "satış", count("SELECT COUNT(*) FROM sales WHERE store_id = :s", storeId));
+                    item(items, "qaytarma", count("SELECT COUNT(*) FROM sale_returns WHERE store_id = :s", storeId));
+                    keeps.add("Mal anbara qayıdır, satışların kassa yazılışları silinir, nisyə satışların borc yazıları müştəri borcundan çıxılır.");
+                }
+                case "CUSTOMER_DEBTS" -> {
+                    item(items, "müştəri borcu", count("SELECT COUNT(*) FROM (" + CUSTOMER_DEBT_IDS + ") x", storeId));
+                    item(items, "ödəniş", count("SELECT COUNT(*) FROM payments WHERE store_id = :s AND debt_id IN (" + CUSTOMER_DEBT_IDS + ")", storeId));
+                    item(items, "taksit planı", count("SELECT COUNT(*) FROM installment_plans WHERE store_id = :s", storeId));
+                    item(items, "borc xatırlatması", count("SELECT COUNT(*) FROM debt_reminders WHERE store_id = :s", storeId));
+                    m.put("amount", sumOf("SELECT COALESCE(SUM(remaining_amount), 0) FROM debts WHERE store_id = :s AND debt_type = 'CUSTOMER_DEBT'", storeId));
+                    keeps.add("Ödənişlərin kassa yazılışları da silinir. Müştərilər, satışlar və tədarükçü borcları qalır.");
+                }
+                case "SUPPLIER_DEBTS" -> {
+                    item(items, "tədarükçü borcu", count("SELECT COUNT(*) FROM (" + SUPPLIER_DEBT_IDS + ") x", storeId));
+                    item(items, "ödəniş", count("SELECT COUNT(*) FROM payments WHERE store_id = :s AND debt_id IN (" + SUPPLIER_DEBT_IDS + ")", storeId));
+                    m.put("amount", sumOf("SELECT COALESCE(SUM(remaining_amount), 0) FROM debts WHERE store_id = :s AND debt_type <> 'CUSTOMER_DEBT'", storeId));
+                    keeps.add("Ödənişlərin kassa yazılışları da silinir. Tədarükçülər, mal qəbulları və müştəri borcları qalır.");
+                }
+                case "EXPENSES" -> {
+                    item(items, "xərc", count("SELECT COUNT(*) FROM expenses WHERE store_id = :s", storeId));
+                    item(items, "təkrarlanan xərc", count("SELECT COUNT(*) FROM recurring_expenses WHERE store_id = :s", storeId));
+                    item(items, "büdcə", count("SELECT COUNT(*) FROM budgets WHERE store_id = :s", storeId));
+                    item(items, "xərc kateqoriyası", count("SELECT COUNT(*) FROM expense_categories WHERE store_id = :s", storeId));
+                    keeps.add("Xərclərin kassa yazılışları da silinir.");
+                }
+                case "CASH" -> {
+                    item(items, "kassa əməliyyatı", count("SELECT COUNT(*) FROM cash_transactions WHERE store_id = :s", storeId));
+                    keeps.add("Kassa hesabları qalır, balans 0 olur. Ödənişlər, satışlar və xərclər qalır.");
+                }
+                case "STOCK" -> {
+                    item(items, "anbar hərəkəti", count("SELECT COUNT(*) FROM inventory_movements WHERE store_id = :s", storeId));
+                    item(items, "mal qəbulu", count("SELECT COUNT(*) FROM purchases WHERE store_id = :s", storeId));
+                    item(items, "inventarizasiya", count("SELECT COUNT(*) FROM stock_counts WHERE store_id = :s", storeId));
+                    keeps.add("Məhsullar qalır, qalıq 0 olur.");
+                }
+                case "PRODUCTS" -> {
+                    item(items, "məhsul", count("SELECT COUNT(*) FROM products WHERE store_id = :s", storeId));
+                    item(items, "kateqoriya", count("SELECT COUNT(*) FROM product_categories WHERE store_id = :s", storeId));
+                }
+                case "CUSTOMERS" -> {
+                    item(items, "müştəri", count("SELECT COUNT(*) FROM customers WHERE store_id = :s", storeId));
+                    item(items, "bonus kartı", count("SELECT COUNT(*) FROM loyalty_cards WHERE store_id = :s", storeId));
+                    item(items, "müştəri qeydi", count("SELECT COUNT(*) FROM customer_notes WHERE store_id = :s", storeId));
+                    long sales = parts.containsKey("SALES") ? 0
+                            : count("SELECT COUNT(*) FROM sales WHERE store_id = :s AND customer_id IS NOT NULL", storeId);
+                    if (sales > 0) {
+                        keeps.add(sales + " satış qalır, sadəcə müştəri adı satışdan çıxır.");
+                    }
+                    keeps.add("Tədarükçülər qalır.");
+                }
+                case "SUPPLIERS" -> {
+                    item(items, "tədarükçü", count("SELECT COUNT(*) FROM companies WHERE store_id = :s", storeId));
+                    long linked = count("SELECT COUNT(*) FROM products WHERE store_id = :s AND supplier_id IS NOT NULL", storeId);
+                    if (linked > 0 && !parts.containsKey("PRODUCTS")) {
+                        keeps.add(linked + " məhsul qalır, tədarükçü sahəsi boşalır.");
+                    }
+                    keeps.add("Mal qəbulları qalır (tədarükçüsüz). Müştərilər və müştəri borcları qalır.");
+                }
+                case "POCKET" -> item(items, "cib pulu yazısı", count("SELECT COUNT(*) FROM pocket_entries WHERE store_id = :s", storeId));
+                default -> throw new IllegalStateException(d.key());
+            }
+            m.put("items", items);
+            m.put("keeps", keeps);
+            out.add(m);
+        }
+        return out;
+    }
+
+    private long deletePart(UUID storeId, String key) {
+        return switch (key) {
+            case "SALES" -> deleteSales(storeId, ids("SELECT id FROM sales WHERE store_id = :s", storeId));
+            case "CUSTOMER_DEBTS" -> {
+                long r = deleteDebts(storeId, ids(CUSTOMER_DEBT_IDS, storeId));
+                // payment schedules and reminders are about the customer's debt
+                r += del("DELETE FROM installment_plans WHERE store_id = :s", storeId);
+                yield r + del("DELETE FROM debt_reminders WHERE store_id = :s", storeId);
+            }
+            case "SUPPLIER_DEBTS" -> deleteDebts(storeId, ids(SUPPLIER_DEBT_IDS, storeId)); // purchases.debt_id goes NULL
+            case "EXPENSES" -> {
+                long r = del("""
+                        DELETE FROM cash_transactions WHERE store_id = :s AND (expense_id IS NOT NULL
+                            OR reverses_id IN (SELECT id FROM cash_transactions WHERE store_id = :s AND expense_id IS NOT NULL))""", storeId);
+                for (String t : List.of("expense_attachments", "expenses", "recurring_expenses", "budgets", "expense_categories")) {
+                    r += del("DELETE FROM " + t + " WHERE store_id = :s", storeId);
+                }
+                yield r;
+            }
+            case "CASH" -> del("DELETE FROM cash_transactions WHERE store_id = :s", storeId);
+            case "STOCK" -> {
+                long r = del("DELETE FROM stock_count_lines WHERE store_id = :s", storeId);
+                r += del("DELETE FROM inventory_movements WHERE store_id = :s", storeId);
+                r += del("DELETE FROM stock_counts WHERE store_id = :s", storeId);
+                r += del("DELETE FROM purchases WHERE store_id = :s", storeId); // mal qəbulu (items cascade)
+                jdbc.sql("UPDATE products SET stock_qty = 0, updated_at = now(), version = version + 1 WHERE store_id = :s")
+                        .param("s", storeId).update();
+                yield r;
+            }
+            case "PRODUCTS" -> del("DELETE FROM products WHERE store_id = :s", storeId)
+                    + del("DELETE FROM product_categories WHERE store_id = :s", storeId);
+            case "CUSTOMERS" -> {
+                // cash and card sales stay as walk-in sales; credit sales were checked (blockers) or deleted (SALES)
+                jdbc.sql("UPDATE sales SET customer_id = NULL WHERE store_id = :s AND customer_id IS NOT NULL").param("s", storeId).update();
+                jdbc.sql("UPDATE deliveries SET customer_id = NULL WHERE store_id = :s AND customer_id IS NOT NULL").param("s", storeId).update();
+                long r = 0;
+                for (String t : List.of("bonus_spend_codes", "loyalty_cards", "customer_bonus_entries", "debt_reminders",
+                        "installment_plans", "customer_notes", "customer_portal_tokens", "customers")) {
+                    r += del("DELETE FROM " + t + " WHERE store_id = :s", storeId);
+                }
+                yield r;
+            }
+            case "SUPPLIERS" -> {
+                jdbc.sql("""
+                        UPDATE products SET supplier_id = NULL, updated_at = now(), version = version + 1
+                        WHERE store_id = :s AND supplier_id IS NOT NULL""").param("s", storeId).update();
+                yield del("DELETE FROM companies WHERE store_id = :s", storeId); // purchases / purchase orders stay, company_id goes NULL
+            }
+            case "POCKET" -> del("DELETE FROM pocket_entries WHERE store_id = :s", storeId);
+            default -> throw new IllegalStateException(key);
+        };
+    }
+
+    private List<UUID> ids(String sql, UUID storeId) {
+        return jdbc.sql(sql).param("s", storeId).query(UUID.class).list();
+    }
+
+    private long count(String sql, UUID storeId) {
+        return jdbc.sql(sql).param("s", storeId).query(Long.class).single();
+    }
+
+    private BigDecimal sumOf(String sql, UUID storeId) {
+        return Money.of(jdbc.sql(sql).param("s", storeId).query(BigDecimal.class).single());
+    }
+
+    private static void item(List<Map<String, Object>> items, String label, long count) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("label", label);
+        m.put("count", count);
+        items.add(m);
     }
 
     // ---------- find one operation ----------
@@ -236,6 +442,13 @@ public class AdminPurgeService {
                 DELETE FROM cash_transactions WHERE store_id = :s AND (sale_id IN (:ids)
                     OR reverses_id IN (SELECT id FROM cash_transactions WHERE store_id = :s AND sale_id IN (:ids)))
                 """).param("s", storeId).param("ids", saleIds).update();
+        // rows that point at the sales: warranty serials go, a delivery or online order keeps its record without the sale
+        rows += jdbc.sql("DELETE FROM sale_item_serials WHERE store_id = :s AND sale_id IN (:ids)")
+                .param("s", storeId).param("ids", saleIds).update();
+        jdbc.sql("UPDATE deliveries SET sale_id = NULL WHERE store_id = :s AND sale_id IN (:ids)")
+                .param("s", storeId).param("ids", saleIds).update();
+        jdbc.sql("UPDATE online_orders SET sale_id = NULL WHERE store_id = :s AND sale_id IN (:ids)")
+                .param("s", storeId).param("ids", saleIds).update();
         for (String t : List.of("sale_returns", "sale_items")) {
             rows += jdbc.sql("DELETE FROM " + t + " WHERE store_id = :s AND sale_id IN (:ids)")
                     .param("s", storeId).param("ids", saleIds).update();

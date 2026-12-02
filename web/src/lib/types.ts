@@ -370,6 +370,8 @@ export interface SubscriptionRecord {
   ownerPhone: string | null;
   storePhone: string | null;
   reviewedByName: string | null;
+  /** The main store's name when the request is for a branch (filial). */
+  branchOfName?: string | null;
 }
 
 /** Sections a package may leave out: every menu section except the subscription page. */
@@ -426,6 +428,15 @@ export interface AdminStore {
   /** Admin's own tags (VIP, Problemli, ...) and the next open follow-up date. */
   tags?: string[];
   nextFollowUp?: string | null;
+  /** Filial: the main store when this is a branch; how many branches a main store has. */
+  branchOf?: string | null;
+  branchOfName?: string | null;
+  branchCount?: number;
+  /** Churn signals: last sale, sales this week, "Satış dayanıb", "Bitir, amma istifadə edir". */
+  lastSaleAt?: string | null;
+  salesThisWeek?: number;
+  salesStopped?: boolean;
+  renewalDue?: boolean;
 }
 
 export interface MonthlyRevenue {

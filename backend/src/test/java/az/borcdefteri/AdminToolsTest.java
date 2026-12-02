@@ -1,7 +1,9 @@
 package az.borcdefteri;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import az.borcdefteri.subscriptions.RenewalReminderService;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -12,6 +14,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Platform admin tools: branches in the store list, churn signals. */
 class AdminToolsTest extends IntegrationTestBase {
+
+    @Autowired
+    RenewalReminderService renewals;
 
     private JsonNode storeRow(String admin, String name) throws Exception {
         for (JsonNode r : body(get(admin, "/api/admin/stores?q=" + name).andExpect(status().isOk()))) {
@@ -51,5 +56,32 @@ class AdminToolsTest extends IntegrationTestBase {
         assertThat(later.get("salesThisWeek").asLong()).isZero();
         assertThat(later.get("salesStopped").asBoolean()).isTrue();
         assertThat(later.get("renewalDue").asBoolean()).isTrue();
+    }
+
+    @Test
+    void storesAreRemindedBeforeTheirPackageEnds() throws Exception {
+        String owner = register("Xatırlanan Mağaza R3");
+        activateSubscription(owner, "MONTHLY");
+        String admin = adminToken();
+        LocalDate end = LocalDate.parse(storeRow(admin, "Xatırlanan Mağaza R3").get("subscriptionEnd").asText());
+
+        LocalDate notYet = end.minusDays(5);
+        clock.setDate(notYet);
+        renewals.run(notYet);
+        assertThat(storeRow(admin, "Xatırlanan Mağaza R3").hasNonNull("lastRemindedAt")).isFalse();
+
+        LocalDate weekBefore = end.minusDays(7);
+        clock.setDate(weekBefore);
+        assertThat(renewals.run(weekBefore)).isGreaterThanOrEqualTo(1);
+        assertThat(storeRow(admin, "Xatırlanan Mağaza R3").hasNonNull("lastRemindedAt")).isTrue();
+        long logged = jdbcClient.sql("SELECT COUNT(*) FROM audit_logs a JOIN stores s ON s.id = a.store_id "
+                + "WHERE s.name = 'Xatırlanan Mağaza R3' AND a.action = 'SUBSCRIPTION_REMINDED'").query(Long.class).single();
+        assertThat(logged).isEqualTo(1);
+        // the same day again: nothing new
+        renewals.run(weekBefore);
+        assertThat(jdbcClient.sql("SELECT COUNT(*) FROM audit_logs a JOIN stores s ON s.id = a.store_id "
+                + "WHERE s.name = 'Xatırlanan Mağaza R3' AND a.action = 'SUBSCRIPTION_REMINDED'").query(Long.class).single()).isEqualTo(1);
+        assertThat(jdbcClient.sql("SELECT COUNT(*) FROM store_notifications n JOIN stores s ON s.id = n.store_id "
+                + "WHERE s.name = 'Xatırlanan Mağaza R3' AND n.kind = 'SUBSCRIPTION_REMINDER'").query(Long.class).single()).isEqualTo(1);
     }
 }

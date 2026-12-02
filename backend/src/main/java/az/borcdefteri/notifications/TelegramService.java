@@ -272,7 +272,7 @@ public class TelegramService {
 
     // ---------- Telegram API ----------
 
-    boolean send(long chat, String html) {
+    public boolean send(long chat, String html) {
         if (!configured()) return false;
         try {
             String body = "chat_id=" + chat + "&parse_mode=HTML&disable_web_page_preview=true&text="

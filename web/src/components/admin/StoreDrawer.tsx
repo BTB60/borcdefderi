@@ -23,17 +23,38 @@ type Section = "info" | "notes" | "subscription" | "operations" | "activity" | "
 
 type Operation = { type: "SALE" | "DEBT" | "PAYMENT"; id: string; number: string | null; party: string | null; amount: number; at: string; label: string };
 
-/** Parts of a store's data the admin can wipe one by one (some pull in others, the server handles that). */
-const PURGE_PARTS: { key: string; label: string; note?: string }[] = [
-  { key: "STOCK", label: "Anbar qalığı və hərəkətləri", note: "məhsullar qalır, qalıq 0 olur" },
-  { key: "PRODUCTS", label: "Məhsullar və kateqoriyalar", note: "anbar və satışlar da silinir" },
+/**
+ * Parts of a store's data the admin can delete one by one. `implies` must go too (their rows cannot live without
+ * this one); the server pulls them in as well and the preview says why.
+ */
+const PURGE_PARTS: { key: string; label: string; note?: string; implies?: string[] }[] = [
+  { key: "SUPPLIERS", label: "Tədarükçülər", note: "onların borcları da silinir; müştərilər qalır", implies: ["SUPPLIER_DEBTS"] },
+  { key: "SUPPLIER_DEBTS", label: "Tədarükçü borcları və ödənişləri", note: "tədarükçülər qalır" },
+  { key: "CUSTOMERS", label: "Müştərilər", note: "onların borcları da silinir; tədarükçülər qalır", implies: ["CUSTOMER_DEBTS"] },
+  { key: "CUSTOMER_DEBTS", label: "Müştəri borcları və ödənişləri", note: "müştərilər qalır" },
   { key: "SALES", label: "Satışlar və qaytarmalar", note: "mal anbara qayıdır, satış borcları çıxılır" },
-  { key: "DEBTS", label: "Borclar və ödənişlər" },
+  { key: "PRODUCTS", label: "Məhsullar və kateqoriyalar", note: "anbar və satışlar da silinir", implies: ["STOCK", "SALES"] },
+  { key: "STOCK", label: "Anbar qalığı və hərəkətləri", note: "məhsullar qalır, qalıq 0 olur" },
   { key: "CASH", label: "Kassa əməliyyatları", note: "hesablar qalır, balans 0 olur" },
   { key: "EXPENSES", label: "Xərclər, büdcə, təkrarlanan xərclər" },
-  { key: "CUSTOMERS", label: "Müştərilər və şirkətlər", note: "borclar və satışlar da silinir" },
   { key: "POCKET", label: "Cib pulu" },
 ];
+
+/** Parts pulled in by the chosen ones, with the label of the part that pulls each in. */
+function impliedBy(parts: string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const p of PURGE_PARTS) {
+    if (!parts.includes(p.key)) continue;
+    for (const i of p.implies ?? []) if (!parts.includes(i) && !out[i]) out[i] = p.label;
+  }
+  return out;
+}
+
+type PurgePreview = {
+  store: string;
+  blockers: string[];
+  parts: { key: string; label: string; reason: string | null; amount?: number; items: { label: string; count: number }[]; keeps: string[] }[];
+};
 
 const OP_TYPE: Record<Operation["type"], { label: string; tone: "navy" | "rose" | "emerald" }> = {
   SALE: { label: "Satış", tone: "navy" },
@@ -181,19 +202,49 @@ export function StoreDrawer({ store, onClose, onActivate, onExtend, onChanged, a
   }
 
   async function purgeParts() {
-    const names = PURGE_PARTS.filter((p) => parts.includes(p.key)).map((p) => p.label).join(", ");
+    setError(null);
+    let preview: PurgePreview;
+    setBusy(true);
+    try {
+      preview = await api<PurgePreview>(`/api/admin/stores/${store.id}/purge/preview`, { method: "POST", json: { parts } });
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Önizləmə alınmadı");
+      return;
+    } finally {
+      setBusy(false);
+    }
+    if (preview.blockers.length) {
+      setError(preview.blockers.join(" "));
+      return;
+    }
+    const total = preview.parts.reduce((n, p) => n + p.items.reduce((m, i) => m + i.count, 0), 0);
     const ok = await confirm(
-      <>“{store.name}” mağazasında bunlar silinəcək: <b>{names}</b>.<span className="mt-2 block font-semibold text-rose-700">Geri qaytarılmır.</span></>,
-      { title: "Seçilənləri sil", confirmLabel: "Sil", danger: true },
+      <>
+        <b>“{preview.store}”</b> mağazasında bunlar <b>həmişəlik</b> silinəcək:
+        <ul className="mt-3 space-y-2">
+          {preview.parts.map((p) => (
+            <li key={p.key} className="rounded-lg bg-rose-50 px-3 py-2 ring-1 ring-rose-200">
+              <p className="font-semibold text-navy-800">{p.label}{p.amount ? <span className="font-normal text-slate-600"> · qalıq {formatMoney(p.amount)}</span> : null}</p>
+              {p.reason && <p className="text-xs text-amber-700">{p.reason}</p>}
+              <p className="text-sm tabular-nums text-slate-700">{p.items.map((i) => `${i.count} ${i.label}`).join(" · ")}</p>
+              {p.keeps.map((k) => <p key={k} className="text-xs text-slate-500">{k}</p>)}
+            </li>
+          ))}
+        </ul>
+        {total === 0 && <span className="mt-2 block text-sm text-slate-500">Seçilən bölmələrdə silinəcək məlumat yoxdur.</span>}
+        <span className="mt-3 block font-semibold text-rose-700">Geri qaytarılmır. Hər bölmə audit jurnalına yazılır.</span>
+      </>,
+      { title: "Seçilənləri sil", confirmLabel: "Bəli, həmişəlik sil", danger: true },
     );
     if (!ok) return;
     await run(async () => {
       await api(`/api/admin/stores/${store.id}/purge`, { method: "POST", json: { parts, confirmName: resetName } });
       setParts([]);
       setResetName("");
-    }, "Seçilən məlumatlar silindi");
+    }, `“${store.name}”: ${preview.parts.map((p) => p.label).join(", ")} silindi`);
   }
 
+  const implied = impliedBy(parts);
   const phone = card?.ownerPhone || card?.phone || store.ownerPhone || store.phone;
   const wa = waLink(phone, `Salam${card?.ownerName ? ", " + card.ownerName : ""}! HesabPro dəstək xidmətindən yazırıq.`);
   const status = card?.status ?? store.status;
@@ -353,7 +404,7 @@ export function StoreDrawer({ store, onClose, onActivate, onExtend, onChanged, a
       {section === "activity" && (!log ? <Spinner /> : log.length === 0 ? <EmptyState title="Qeyd yoxdur" /> : (
         <ol className="max-h-[55vh] space-y-2 overflow-y-auto pr-1">
           {log.map((a) => (
-            <li key={a.id} className={cx("rounded-xl px-3 py-2 ring-1", a.action === "STORE_DATA_RESET" ? "bg-rose-50 ring-rose-200" : "ring-slate-100")}>
+            <li key={a.id} className={cx("rounded-xl px-3 py-2 ring-1", a.action === "STORE_DATA_RESET" || a.action === "STORE_DATA_PURGED" ? "bg-rose-50 ring-rose-200" : "ring-slate-100")}>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-medium text-navy-800">{actionLabels[a.action] ?? a.action}</span>
                 <span className="text-xs text-slate-400">{formatDateTime(a.createdAt)}</span>
@@ -386,15 +437,21 @@ export function StoreDrawer({ store, onClose, onActivate, onExtend, onChanged, a
                 className="mt-1 w-full rounded-xl border border-rose-300 bg-white px-3 py-2 text-sm outline-none focus:border-rose-500" />
             </label>
             <div className="mt-4 rounded-xl bg-white p-3 ring-1 ring-rose-200">
-              <p className="mb-2 text-sm font-semibold text-navy-800">Yalnız seçilənləri sil</p>
+              <p className="text-sm font-semibold text-navy-800">Yalnız seçilənləri sil</p>
+              <p className="mb-2 text-xs text-slate-500">Bir bölmə seçin — qalanlar toxunulmaz qalır. Silmədən əvvəl nə qədər məlumat gedəcəyi göstərilir.</p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {PURGE_PARTS.map((p) => {
                   const on = parts.includes(p.key);
+                  const by = implied[p.key];
                   return (
-                    <label key={p.key} className={cx("flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-sm", on ? "border-rose-400 bg-rose-50" : "border-slate-200")}>
-                      <input type="checkbox" className="mt-0.5 h-4 w-4 accent-rose-600" checked={on}
+                    <label key={p.key} className={cx("flex items-start gap-2 rounded-lg border px-3 py-2 text-sm",
+                      on ? "cursor-pointer border-rose-400 bg-rose-50" : by ? "cursor-not-allowed border-amber-300 bg-amber-50" : "cursor-pointer border-slate-200")}>
+                      <input type="checkbox" className="mt-0.5 h-4 w-4 accent-rose-600" checked={on || !!by} disabled={!!by}
                         onChange={() => setParts(on ? parts.filter((x) => x !== p.key) : [...parts, p.key])} />
-                      <span>{p.label}{p.note && <span className="block text-xs text-slate-500">{p.note}</span>}</span>
+                      <span>{p.label}
+                        {by ? <span className="block text-xs text-amber-700">“{by}” ilə birlikdə silinir</span>
+                          : p.note && <span className="block text-xs text-slate-500">{p.note}</span>}
+                      </span>
                     </label>
                   );
                 })}
@@ -402,7 +459,7 @@ export function StoreDrawer({ store, onClose, onActivate, onExtend, onChanged, a
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button variant="danger" disabled={busy || parts.length === 0 || resetName.trim().toLowerCase() !== store.name.trim().toLowerCase()} onClick={purgeParts}>
-                Seçilənləri sil{parts.length ? ` (${parts.length})` : ""}
+                {busy ? "Yoxlanılır…" : `Seçilənləri sil${parts.length ? ` (${parts.length + Object.keys(implied).length})` : ""}`}
               </Button>
               <Button variant="outline" className="border-rose-300 text-rose-700" disabled={busy || resetName.trim().toLowerCase() !== store.name.trim().toLowerCase()} onClick={resetData}>
                 {busy ? "Silinir…" : "Bütün məlumatları sil"}

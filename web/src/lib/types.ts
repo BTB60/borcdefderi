@@ -379,7 +379,9 @@ export interface SubscriptionRecord {
 /** Sections a package may leave out: every menu section except the subscription page. */
 export type PlanModule =
   | "CUSTOMER_DEBTS" | "COMPANY_RECEIVABLES" | "COMPANY_PAYABLES" | "REPORTS"
-  | "SALES" | "INVENTORY" | "CASH" | "EXPENSES" | "POCKET" | "EMPLOYEES";
+  | "SALES" | "INVENTORY" | "CASH" | "EXPENSES" | "POCKET" | "EMPLOYEES"
+  | "LOYALTY" | "INSTALLMENTS" | "WARRANTY" | "DELIVERY" | "ONLINE_ORDERS"
+  | "CAMPAIGN" | "ADS" | "ASSISTANT" | "BRANCHES" | "TELEGRAM";
 
 export type JobTitle = "CASHIER" | "STOREKEEPER" | "ACCOUNTANT" | "SELLER" | "COURIER" | "OTHER";
 

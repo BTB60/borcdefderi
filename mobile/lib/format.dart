@@ -54,6 +54,16 @@ const planModuleLabels = {
   'EXPENSES': 'Xərclər və büdcə',
   'POCKET': 'Cib pulu',
   'EMPLOYEES': 'İşçilər',
+  'LOYALTY': 'Bonus kartlar və Kart Studio',
+  'INSTALLMENTS': 'Taksitlər',
+  'WARRANTY': 'Zəmanət (IMEI)',
+  'DELIVERY': 'Çatdırılma və kuryer',
+  'ONLINE_ORDERS': 'Onlayn kataloq və sifarişlər',
+  'CAMPAIGN': 'WhatsApp kampaniyası',
+  'ADS': 'Reklamlar (HesabPro Kart tətbiqində)',
+  'ASSISTANT': 'AI köməkçi',
+  'BRANCHES': 'Filial açmaq',
+  'TELEGRAM': 'Telegram gündəlik hesabatı',
 };
 
 /// Employee's job (vəzifə).

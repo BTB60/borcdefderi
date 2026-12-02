@@ -190,6 +190,7 @@ public class TelegramService {
                 .query((rs, n) -> new Due(rs.getObject("id", UUID.class), rs.getString("name"), rs.getLong("telegram_chat_id"))).list();
         int sent = 0;
         for (Due d : due) {
+            if (tenant.lockedModulesOf(d.id()).contains("TELEGRAM")) continue; // not in the store's package
             // marked first, so a slow Telegram never sends the same report twice
             jdbc.sql("UPDATE stores SET telegram_last_sent = :d WHERE id = :s").param("d", today).param("s", d.id()).update();
             try {

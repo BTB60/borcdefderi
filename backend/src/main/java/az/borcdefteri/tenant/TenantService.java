@@ -207,11 +207,14 @@ public class TenantService {
 
     /**
      * Sections a package may leave out: every menu section except the subscription page. The first eight are also
-     * employee permissions; POCKET (cib pulu) and EMPLOYEES (işçilər) are package-only.
+     * employee permissions; the rest are package-only. The newer ones (from LOYALTY on) are enforced by URL in
+     * {@link PlanModuleInterceptor}.
      */
     public static final List<String> PLAN_MODULES = List.of(
             "CUSTOMER_DEBTS", "COMPANY_RECEIVABLES", "COMPANY_PAYABLES", "REPORTS",
-            "SALES", "INVENTORY", "CASH", "EXPENSES", "POCKET", "EMPLOYEES");
+            "SALES", "INVENTORY", "CASH", "EXPENSES", "POCKET", "EMPLOYEES",
+            "LOYALTY", "INSTALLMENTS", "WARRANTY", "DELIVERY", "ONLINE_ORDERS",
+            "CAMPAIGN", "ADS", "ASSISTANT", "BRANCHES", "TELEGRAM");
 
     /** Business member whose package includes the module; otherwise 403 PLAN_MODULE. */
     public CurrentMember requireModule(String module) {

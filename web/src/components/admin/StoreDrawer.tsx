@@ -188,6 +188,8 @@ export function StoreDrawer({ store, onClose, onActivate, onExtend, onChanged, a
       <>
         <b>“{store.name}”</b> {store.branchOf ? "filialı" : "mağazası"} <b>silinəcək</b>: bütün məlumatları təmizlənir, mağaza siyahılardan çıxır,
         onun istifadəçiləri daxil ola bilmir (başqa mağazası olmayanlar üçün).
+        {(store.branchCount ?? 0) > 0 && <span className="mt-2 block font-semibold text-rose-700">Bu mağazanın {store.branchCount} filialı da silinəcək.</span>}
+        {store.subscriptionState === "ACTIVE" && <span className="mt-2 block font-semibold text-rose-700">Mağazanın aktiv abunəsi var{store.activePlan ? ` (${store.activePlan})` : ""} — qalan müddət itəcək.</span>}
         <span className="mt-2 block font-semibold text-rose-700">Bu əməliyyat geri qaytarılmır.</span>
         <span className="mt-1 block text-xs text-slate-500">Ödəniş tarixçəsi və audit jurnalı qalır.</span>
       </>,
@@ -489,14 +491,15 @@ export function StoreDrawer({ store, onClose, onActivate, onExtend, onChanged, a
                 {busy ? "Silinir…" : "Bütün məlumatları sil"}
               </Button>
               {!isSupportAdmin && (
-                <Button variant="danger" disabled={busy || !store.deletable || resetName.trim().toLowerCase() !== store.name.trim().toLowerCase()} onClick={deleteStore}
-                  title={store.deletable ? undefined : "Yalnız dayandırılmış və ya abunəsinin vaxtı bitmiş, açıq filialı olmayan mağaza silinir"}>
+                <Button variant="danger" disabled={busy || resetName.trim().toLowerCase() !== store.name.trim().toLowerCase()} onClick={deleteStore}>
                   {busy ? "Silinir…" : "Mağazanı sil"}
                 </Button>
               )}
             </div>
-            {!store.deletable && (
-              <p className="mt-2 text-xs text-slate-500">“Mağazanı sil” yalnız dayandırılmış və ya abunəsinin vaxtı bitmiş mağaza üçündür (əsas mağazanın əvvəl filialları silinməlidir).</p>
+            {!isSupportAdmin && (store.subscriptionState === "ACTIVE" || (store.branchCount ?? 0) > 0) && (
+              <p className="mt-2 text-xs font-medium text-rose-700">
+                Diqqət: {store.subscriptionState === "ACTIVE" ? "mağazanın aktiv abunəsi var" : ""}{store.subscriptionState === "ACTIVE" && (store.branchCount ?? 0) > 0 ? ", " : ""}{(store.branchCount ?? 0) > 0 ? `${store.branchCount} filialı da birlikdə silinəcək` : ""}.
+              </p>
             )}
           </div>
         </div>

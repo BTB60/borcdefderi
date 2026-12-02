@@ -135,9 +135,8 @@ public class AdminService {
                     row.put("tags", AdminCrmService.parseTags(rs.getString("admin_tags")));
                     row.put("branchOf", rs.getObject("branch_of", UUID.class));
                     row.put("closedAt", rs.getObject("closed_at", OffsetDateTime.class)); // filial silinib
-                    // "Mağazanı sil" is offered for a suspended store or one whose subscription ran out, without open branches
-                    row.put("deletable", ("SUSPENDED".equals(rs.getString("status")) || "EXPIRED".equals(state))
-                            && rs.getLong("branch_count") == 0);
+                    // "Silinə bilənlər": suspended, or the subscription ran out (the admin may still delete any store)
+                    row.put("deletable", "SUSPENDED".equals(rs.getString("status")) || "EXPIRED".equals(state));
                     row.put("branchOfName", rs.getString("branch_of_name"));
                     row.put("branchCount", rs.getLong("branch_count"));
                     row.put("nextFollowUp", rs.getObject("next_follow_up", LocalDate.class));

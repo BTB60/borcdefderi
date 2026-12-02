@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Alert, Button, Card, Select } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 
-type Status = { configured: boolean; botUsername: string; linked: boolean; hour: number; lastSent: string | null };
+type Status = { configured: boolean; botUsername: string; linked: boolean; hour: number; lastSent: string | null; monthly?: boolean; monthlySent?: string | null };
 
 /**
  * Telegram hesabatı: every evening at the chosen hour the day of the store (sales, cash / card, profit, expenses,
@@ -47,7 +47,7 @@ export function TelegramCard() {
       <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-navy-800"><span aria-hidden="true">✈️</span>Telegram hesabatı</h2>
       <p className="mt-1 text-sm text-slate-500">
         Hər axşam günün hesabatı telefonunuza gəlir: satış, nağd və kart, mənfəət, xərclər, kassa fərqləri, hesablar,
-        ən çox satılan və bitən mallar.
+        ən çox satılan və bitən mallar. Hər ayın 1-i isə keçən ayın hesabatı: satış, mənfəət, xərclər və mal stoku.
       </p>
       {msg && <div className="mt-3"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
       {!st.configured ? (
@@ -62,11 +62,22 @@ export function TelegramCard() {
               {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>)}
             </Select>
           </div>
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" className="h-4 w-4 accent-gold-500" checked={st.monthly ?? true} disabled={busy}
+              onChange={(e) => { const v = e.target.checked; void run(async () => setSt(await api<Status>("/api/telegram", { method: "PUT", json: { monthly: v } })),
+                v ? "Aylıq hesabat açıldı" : "Aylıq hesabat söndürüldü"); }} />
+            Aylıq hesabat (hər ayın 1-i: satış, mənfəət, mal stoku)
+          </label>
+          <p className="text-xs text-slate-500">Telegram-da istənilən vaxt yazın: <b>/bugun</b> — bu günün, <b>/ay</b> — bu ayın hesabatı.</p>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
               const r = await api<{ sent: boolean }>("/api/telegram/test", { method: "POST" });
               if (!r.sent) throw new ApiError(500, "SEND_FAILED", "Göndərilmədi — Telegram-da botu bloklamamısınız?");
-            }, "Bugünkü hesabat Telegram-a göndərildi")}>İndi göndər</Button>
+            }, "Bugünkü hesabat Telegram-a göndərildi")}>Günlük — indi göndər</Button>
+            <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
+              const r = await api<{ sent: boolean }>("/api/telegram/test-monthly", { method: "POST" });
+              if (!r.sent) throw new ApiError(500, "SEND_FAILED", "Göndərilmədi — Telegram-da botu bloklamamısınız?");
+            }, "Bu ayın hesabatı Telegram-a göndərildi")}>Aylıq — indi göndər</Button>
             <Button variant="ghost" disabled={busy} onClick={() => void run(async () => { setSt(await api<Status>("/api/telegram", { method: "DELETE" })); setLink(null); }, "Telegram ayrıldı")}>Ayır</Button>
           </div>
         </div>

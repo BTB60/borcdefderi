@@ -80,7 +80,7 @@ public class AdminService {
                        (SELECT sb.trial FROM subscriptions sb WHERE sb.store_id = s.id AND sb.status = 'ACTIVE'
                            AND sb.start_date <= :today AND sb.end_date >= :today
                          ORDER BY sb.start_date LIMIT 1) AS on_trial,
-                       s.admin_tags, s.branch_of,
+                       s.admin_tags, s.branch_of, s.closed_at,
                        (SELECT root.name FROM stores root WHERE root.id = s.branch_of) AS branch_of_name,
                        (SELECT COUNT(*) FROM stores br WHERE br.branch_of = s.id) AS branch_count,
                        (SELECT MIN(n.follow_up_on) FROM admin_store_notes n
@@ -134,6 +134,7 @@ public class AdminService {
                     row.put("onTrial", trial);
                     row.put("tags", AdminCrmService.parseTags(rs.getString("admin_tags")));
                     row.put("branchOf", rs.getObject("branch_of", UUID.class));
+                    row.put("closedAt", rs.getObject("closed_at", OffsetDateTime.class)); // filial silinib
                     row.put("branchOfName", rs.getString("branch_of_name"));
                     row.put("branchCount", rs.getLong("branch_count"));
                     row.put("nextFollowUp", rs.getObject("next_follow_up", LocalDate.class));
@@ -164,6 +165,15 @@ public class AdminService {
                 .param("status", status).param("id", storeId).update();
         if (updated == 0) {
             throw ApiException.notFound("Mağaza tapılmadı");
+        }
+        if ("ACTIVE".equals(status)) {
+            // a branch the owner deleted ("Filialı sil") comes back: the owner gets it again; employees stay off
+            int restored = jdbc.sql("UPDATE stores SET closed_at = NULL, closed_by = NULL WHERE id = :id AND closed_at IS NOT NULL")
+                    .param("id", storeId).update();
+            if (restored > 0) {
+                jdbc.sql("UPDATE store_members SET active = TRUE WHERE store_id = :id AND role = 'STORE_OWNER'")
+                        .param("id", storeId).update();
+            }
         }
         audit.log(storeId, tenant.currentUserId(), "SUSPENDED".equals(status) ? "STORE_SUSPENDED" : "STORE_ACTIVATED",
                 "STORE", storeId.toString(), "Status: " + status);

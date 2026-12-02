@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Table, Td, Th } from "@/components/ui";
+import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Table, Td, Th, useConfirm } from "@/components/ui";
 import { PhoneInput } from "@/components/PhoneInput";
 import { switchBranch, type Branch } from "@/components/BranchSwitcher";
 import { ApiError, api } from "@/lib/api";
@@ -85,7 +85,76 @@ export default function BranchesPage() {
           <TransferCard from={current} targets={branches.filter((b) => !b.current)} onDone={(m) => { setNotice(m); setDate(todayBaku()); void loadBranches(); }} />
         )}
       </div>
+
+      {branches.some((b) => !b.main) && <DangerZone branches={branches.filter((b) => !b.main)} />}
     </>
+  );
+}
+
+/**
+ * Təhlükəli zona: deleting a branch. The owner picks it, types its name and the password, and confirms once more.
+ * The branch disappears for everyone; its data is kept and the HesabPro admin can bring it back.
+ */
+function DangerZone({ branches }: { branches: Branch[] }) {
+  const [id, setId] = useState("");
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
+  const target = branches.find((b) => b.id === id);
+  const nameOk = !!target && name.trim().toLowerCase() === target.name.trim().toLowerCase();
+
+  async function remove() {
+    if (!target) return;
+    const ok = await confirm(
+      <>“<strong>{target.name}</strong>” filialı silinsin? Filial sizdən və işçilərdən gizlənəcək, işçilər oraya girə bilməyəcək.
+        {target.subscriptionActive && <> Filialın qalan abunə müddəti geri qaytarılmır.</>}</>,
+      { title: "Filialı sil", confirmLabel: "Bəli, sil", danger: true },
+    );
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/branches/${target.id}/close`, { method: "POST", json: { confirmName: name, password } });
+      // the page (and every cache) belonged to a branch: start clean in the store we are in now
+      try { localStorage.removeItem("pos_cache_products"); localStorage.removeItem("pos_cache_customers"); } catch { /* ignore */ }
+      window.location.assign(target.current ? "/dashboard" : "/filiallar");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Filial silinmədi");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="mt-8 rounded-2xl border-2 border-rose-200 bg-rose-50/50 p-5">
+      {confirmDialog}
+      <h2 className="font-serif text-lg font-semibold text-rose-700">Təhlükəli zona</h2>
+      <p className="mt-1 text-sm text-rose-800/80">
+        Filialı silmək: filial siyahıdan, menyudan və hesabatlardan çıxır, onun işçiləri daxil ola bilmir. Mallar, satışlar və
+        borclar bazada qalır — səhvən silsəniz, HesabPro dəstəyi bərpa edə bilər. Əsas mağaza burada silinmir.
+      </p>
+      {error && <div className="mt-3"><Alert>{error}</Alert></div>}
+      <div className="mt-4 grid gap-3 md:grid-cols-3">
+        <Field label="Silinəcək filial">
+          <Select value={id} onChange={(e) => { setId(e.target.value); setName(""); }}>
+            <option value="">— seçin —</option>
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}{b.current ? " (hazırda buradasınız)" : ""}</option>)}
+          </Select>
+        </Field>
+        <Field label={target ? `Təsdiq: “${target.name}” yazın` : "Təsdiq üçün filialın adı"}>
+          <Input value={name} disabled={!target} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+        </Field>
+        <Field label="Şifrəniz">
+          <Input type="password" value={password} disabled={!target} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+        </Field>
+      </div>
+      <div className="mt-4">
+        <Button variant="danger" disabled={busy || !nameOk || !password} onClick={() => void remove()}>
+          {busy ? "Silinir…" : "Filialı sil"}
+        </Button>
+      </div>
+    </section>
   );
 }
 

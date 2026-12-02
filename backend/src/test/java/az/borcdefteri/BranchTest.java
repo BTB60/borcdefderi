@@ -72,4 +72,33 @@ class BranchTest extends IntegrationTestBase {
         String otherStore = body(get(other, "/api/auth/me")).get("storeId").asText();
         post(owner, "/api/branches/" + otherStore + "/switch", Map.of()).andExpect(status().isNotFound());
     }
+
+    @Test
+    void ownerDeletesABranchFromTheDangerZone() throws Exception {
+        String owner = register("Silən Mağaza");
+        activateSubscription(owner, "MONTHLY");
+        String main = body(get(owner, "/api/auth/me")).get("storeId").asText();
+        String branch = body(post(owner, "/api/branches", Map.of("name", "Silinən filial")).andExpect(status().isOk())).get("id").asText();
+        post(owner, "/api/branches/" + branch + "/switch", Map.of()).andExpect(status().isOk());
+
+        // the main store cannot go here; a wrong name or password changes nothing
+        post(owner, "/api/branches/" + main + "/close", Map.of("confirmName", "Silən Mağaza", "password", OWNER_PASSWORD))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error", is("MAIN_STORE")));
+        post(owner, "/api/branches/" + branch + "/close", Map.of("confirmName", "Başqa ad", "password", OWNER_PASSWORD))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error", is("CONFIRM_NAME")));
+        post(owner, "/api/branches/" + branch + "/close", Map.of("confirmName", "silinən filial", "password", "Yanlis#123"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error", is("WRONG_PASSWORD")));
+
+        // deleted while standing in it: back in the main store, the branch is gone from the list
+        post(owner, "/api/branches/" + branch + "/close", Map.of("confirmName", "silinən filial", "password", OWNER_PASSWORD))
+                .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].main", is(true)));
+        get(owner, "/api/auth/me").andExpect(jsonPath("$.storeName", is("Silən Mağaza")));
+        post(owner, "/api/branches/" + branch + "/switch", Map.of()).andExpect(status().isNotFound());
+
+        // the admin sees it as deleted and can bring it back
+        String admin = adminToken();
+        org.assertj.core.api.Assertions.assertThat(body(get(admin, "/api/admin/stores?q=Silinən filial")).get(0).hasNonNull("closedAt")).isTrue();
+        post(admin, "/api/admin/stores/" + branch + "/activate", Map.of()).andExpect(status().isOk());
+        get(owner, "/api/branches").andExpect(jsonPath("$", hasSize(2)));
+    }
 }

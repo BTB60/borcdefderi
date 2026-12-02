@@ -28,6 +28,13 @@ public class AdminStoreService {
      * and the audit log.
      */
     static final List<String> RESET_ORDER = List.of(
+            // the newer sections first: their rows point at sales, customers, companies and products below
+            "sale_item_serials",
+            "deliveries",
+            "bonus_spend_codes",
+            "loyalty_cards",
+            "installment_plans",
+            "purchase_orders",
             "online_orders",
             "cash_shifts",
             "debt_reminders",
@@ -379,11 +386,19 @@ public class AdminStoreService {
         return rows;
     }
 
-    /** Deletes every business row of the store (the same tables as "Bütün məlumatları sil"). */
+    /** What "Mağazanı sil" removes on top of RESET_ORDER (a deleted store keeps no working data). */
+    static final List<String> DELETE_EXTRA = List.of(
+            "payroll_entries", "attendance", "store_promos", "card_studio_designs", "card_studio_ai_usage",
+            "sms_messages", "assistant_usage", "cash_accounts");
+
+    /** Deletes every business row of the store ("Bütün məlumatları sil" plus {@link #DELETE_EXTRA}). */
     private long wipe(UUID storeId) {
         jdbc.sql("SELECT set_config('app.store_purge', :id, true)").param("id", storeId.toString()).query(String.class).single();
         long rows = 0;
         for (String table : RESET_ORDER) {
+            rows += jdbc.sql("DELETE FROM " + table + " WHERE store_id = :s").param("s", storeId).update();
+        }
+        for (String table : DELETE_EXTRA) {
             rows += jdbc.sql("DELETE FROM " + table + " WHERE store_id = :s").param("s", storeId).update();
         }
         jdbc.sql("SELECT set_config('app.store_purge', '', true)").query(String.class).single();

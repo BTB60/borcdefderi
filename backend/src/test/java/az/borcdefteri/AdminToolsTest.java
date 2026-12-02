@@ -245,4 +245,33 @@ class AdminToolsTest extends IntegrationTestBase {
         assertThat(jdbcClient.sql("SELECT COUNT(*) FROM products WHERE store_id = CAST(:s AS uuid)").param("s", mainId)
                 .query(Long.class).single()).isZero();
     }
+
+    @Test
+    void aStoreUsingTheNewerSectionsCanBeResetAndDeleted() throws Exception {
+        String owner = register("Dolu Mağaza Z5");
+        giveCardCredits(activateSubscription(owner, "MONTHLY"), 10);
+        String customer = createCustomer(owner, "Aysel", "0504442219").toString();
+        post(owner, "/api/loyalty-cards", Map.of("firstName", "Aysel", "lastName", "Q", "phone", "050 444 22 19",
+                "percent", "5", "sendSms", false)).andExpect(status().isCreated());
+        createDebt(owner, "CUSTOMER_DEBT", java.util.UUID.fromString(customer), "90.00").andExpect(status().isCreated());
+        post(owner, "/api/customers/" + customer + "/installments", Map.of("count", 3, "firstDate", LocalDate.now(clock).toString()))
+                .andExpect(status().isOk());
+        Map<String, Object> p = new java.util.HashMap<>(Map.of("name", "Telefon", "purchasePrice", "300.00", "salePrice", "400.00",
+                "initialStock", "2", "trackSerial", true));
+        String phone = body(post(owner, "/api/products", p).andExpect(status().isCreated())).get("id").asText();
+        Map<String, Object> sale = new java.util.HashMap<>();
+        sale.put("items", List.of(Map.of("productId", phone, "quantity", "1", "serials", List.of("356938035643801"))));
+        sale.put("paidCash", "400.00");
+        String saleId = body(post(owner, "/api/sales", sale).andExpect(status().isCreated())).get("id").asText();
+        post(owner, "/api/deliveries", Map.of("saleId", saleId, "address", "Nizami 10", "recipientName", "Rauf",
+                "recipientPhone", "0559998877", "fee", "3.00", "collectAmount", "0")).andExpect(status().isCreated());
+        String store = body(get(owner, "/api/auth/me")).get("storeId").asText();
+        String admin = adminToken();
+
+        post(admin, "/api/admin/stores/" + store + "/reset-data", Map.of("confirmName", "Dolu Mağaza Z5")).andExpect(status().isOk());
+        assertThat(jdbcClient.sql("SELECT COUNT(*) FROM loyalty_cards WHERE store_id = CAST(:s AS uuid)").param("s", store)
+                .query(Long.class).single()).isZero();
+        post(admin, "/api/admin/stores/" + store + "/delete", Map.of("confirmName", "Dolu Mağaza Z5")).andExpect(status().isOk());
+        assertThat(body(get(admin, "/api/admin/stores?q=Dolu Mağaza Z5"))).isEmpty();
+    }
 }

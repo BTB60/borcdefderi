@@ -148,4 +148,27 @@ class AdminToolsTest extends IntegrationTestBase {
         // only the super admin may open a view
         post(owner, "/api/admin/stores/" + mainId + "/view", Map.of()).andExpect(status().isForbidden());
     }
+
+    @Test
+    void overviewShowsTheFunnelAndWhichModulesAreUsed() throws Exception {
+        String owner = register("Funnel Mağaza F1");
+        activateSubscription(owner, "MONTHLY");
+        String water = body(post(owner, "/api/products", Map.of("name", "Su", "purchasePrice", "0.30", "salePrice", "0.50",
+                "initialStock", "5")).andExpect(status().isCreated())).get("id").asText();
+        post(owner, "/api/sales", Map.of("items", List.of(Map.of("productId", water, "quantity", "1")), "paidCash", "0.50"))
+                .andExpect(status().isCreated());
+        post(owner, "/api/support/tickets", Map.of("subject", "Sual", "body", "Salam")).andExpect(status().isCreated());
+
+        JsonNode o = body(get(adminToken(), "/api/admin/overview").andExpect(status().isOk()));
+        assertThat(o.get("funnel")).hasSize(4);
+        long registered = o.get("funnel").get(0).get("count").asLong();
+        long paid = o.get("funnel").get(3).get("count").asLong();
+        assertThat(registered).isGreaterThanOrEqualTo(paid).isPositive();
+        assertThat(paid).isPositive();
+        assertThat(o.get("openTickets").asLong()).isPositive();
+        JsonNode sales = null;
+        for (JsonNode m : o.get("moduleUsage")) if (m.get("module").asText().equals("Satış kassası")) sales = m;
+        assertThat(sales).isNotNull();
+        assertThat(sales.get("stores").asLong()).isPositive();
+    }
 }

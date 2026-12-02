@@ -60,6 +60,8 @@ public class SecurityConfig {
                         .hasAnyRole("SUPER_ADMIN", "SUPPORT_ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/admin/stores/*/tags").hasAnyRole("SUPER_ADMIN", "SUPPORT_ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/admin/notes/*").hasAnyRole("SUPER_ADMIN", "SUPPORT_ADMIN")
+                        // Dəstək müraciətləri: köməkçi admins answer them too
+                        .requestMatchers("/api/admin/support", "/api/admin/support/**").hasAnyRole("SUPER_ADMIN", "SUPPORT_ADMIN")
                         .requestMatchers("/api/admin/**").hasRole("SUPER_ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex

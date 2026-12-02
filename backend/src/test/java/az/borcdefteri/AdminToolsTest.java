@@ -84,4 +84,34 @@ class AdminToolsTest extends IntegrationTestBase {
         assertThat(jdbcClient.sql("SELECT COUNT(*) FROM store_notifications n JOIN stores s ON s.id = n.store_id "
                 + "WHERE s.name = 'Xatırlanan Mağaza R3' AND n.kind = 'SUBSCRIPTION_REMINDER'").query(Long.class).single()).isEqualTo(1);
     }
+
+    @Test
+    void storeAsksAndTheTeamAnswers() throws Exception {
+        String owner = register("Sual Verən Mağaza S1");
+        String id = body(post(owner, "/api/support/tickets", Map.of("subject", "Printer çap etmir", "body", "Çek çıxmır, nə edim?"))
+                .andExpect(status().isCreated())).get("ticket").get("id").asText();
+        String admin = adminToken();
+        JsonNode open = body(get(admin, "/api/admin/support?status=OPEN").andExpect(status().isOk()));
+        assertThat(open.findValuesAsText("id")).contains(id);
+
+        JsonNode answered = body(post(admin, "/api/admin/support/" + id + "/messages", Map.of("body", "Printeri yenidən qoşun."))
+                .andExpect(status().isOk()));
+        assertThat(answered.get("ticket").get("status").asText()).isEqualTo("ANSWERED");
+        // the store sees the team's answer under "HesabPro dəstək" and gets a notification
+        JsonNode mine = body(get(owner, "/api/support/tickets/" + id).andExpect(status().isOk()));
+        assertThat(mine.get("messages")).hasSize(2);
+        assertThat(mine.get("messages").get(1).get("authorName").asText()).isEqualTo("HesabPro dəstək");
+        assertThat(jdbcClient.sql("SELECT COUNT(*) FROM store_notifications n JOIN stores s ON s.id = n.store_id "
+                + "WHERE s.name = 'Sual Verən Mağaza S1' AND n.kind = 'SUPPORT_ANSWER'").query(Long.class).single()).isEqualTo(1);
+
+        // the store writes again: waiting for the team again; then closes it
+        post(owner, "/api/support/tickets/" + id + "/messages", Map.of("body", "Alındı, sağ olun")).andExpect(status().isOk());
+        assertThat(body(get(owner, "/api/support/tickets")).get(0).get("status").asText()).isEqualTo("OPEN");
+        post(owner, "/api/support/tickets/" + id + "/close", Map.of()).andExpect(status().isOk());
+
+        // another store cannot read it; a store cannot use the admin side
+        String other = register("Başqa Mağaza S1");
+        get(other, "/api/support/tickets/" + id).andExpect(status().isNotFound());
+        get(owner, "/api/admin/support").andExpect(status().isForbidden());
+    }
 }

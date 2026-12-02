@@ -27,6 +27,7 @@ import { DaySummaryButton } from "./dashboard/DaySummary";
 const SETTINGS_ICON = "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.3l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2.2-1.3L14.3 3h-4l-.4 2.5a7.6 7.6 0 0 0-2.2 1.3l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.6l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2.2 1.3l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.2-1.3l2.4 1 2-3.4-2-1.6c.1-.4.1-.9.1-1.3Z";
 
 const DOWNLOAD_ICON = "M12 3v12m0 0-4-4m4 4 4-4M5 21h14";
+const SUPPORT_ICON = "M4 5h16v11H8l-4 4V5Zm4 5h8M8 8h5";
 
 export type NavItem = { href: string; label: string; icon: string; permission?: Permission; anyOf?: Permission[]; ownerOnly?: boolean; module?: string; jobTitle?: string };
 const DEBT_PERMISSIONS: Permission[] = ["CUSTOMER_DEBTS", "COMPANY_RECEIVABLES", "COMPANY_PAYABLES"];
@@ -61,6 +62,7 @@ const STORE_NAV: NavItem[] = [
   { href: "/davamiyyet", label: "Davamiyyət", icon: "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z" },
   { href: "/fealiyyet", label: "İşçi fəaliyyəti", icon: "M4 19h16M7 16V9m5 7V5m5 11v-4", ownerOnly: true, module: "EMPLOYEES" },
   { href: "/tetbiqler", label: "Tətbiqi yüklə", icon: DOWNLOAD_ICON, ownerOnly: true },
+  { href: "/destek", label: "Kömək və dəstək", icon: SUPPORT_ICON },
   { href: "/profil", label: "Parametrlər", icon: SETTINGS_ICON },
 ];
 

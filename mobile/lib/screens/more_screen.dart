@@ -17,6 +17,7 @@ import 'employees_screen.dart';
 import 'expenses_screen.dart';
 import 'inventory_screen.dart';
 import 'sales_screen.dart';
+import 'support_screen.dart';
 import 'notifications_screen.dart';
 import 'parties_screen.dart';
 import 'pocket_screen.dart';
@@ -215,6 +216,15 @@ class MoreScreen extends StatelessWidget {
             title: const Text('Bildirişlər'),
             trailing: const UnreadNotificationsBadge(),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => NotificationsScreen(session: session))),
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const LeadingIcon(Icons.forum_outlined),
+            title: const Text('Kömək və dəstək'),
+            subtitle: const Text('Sualınızı yazın — HesabPro komandası cavab verir'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SupportScreen(session: session))),
           ),
         ),
         Card(

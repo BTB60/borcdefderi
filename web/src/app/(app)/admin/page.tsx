@@ -18,6 +18,7 @@ import { OverviewTab } from "@/components/admin/OverviewTab";
 import { StoreDrawer } from "@/components/admin/StoreDrawer";
 import { GrowthTab } from "@/components/admin/GrowthTab";
 import { PlatformCostsTab } from "@/components/admin/PlatformCosts";
+import { SupportTab } from "@/components/admin/SupportTab";
 import { tagTone } from "@/components/admin/StoreNotes";
 import { optionLabel } from "@/lib/plans";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
@@ -78,6 +79,7 @@ function Admin() {
       {tab === "expiring" && <ExpiringStoresTab onError={setError} onNotice={setNotice} />}
       {tab === "subscriptions" && <PaymentRequestsTab onError={setError} onNotice={setNotice} />}
       {tab === "cards" && <CardCreditsTab onError={setError} onNotice={setNotice} />}
+      {tab === "support" && <SupportTab onError={setError} />}
       {tab === "plans" && <PlansTab onError={setError} onNotice={setNotice} />}
       {tab === "revenue" && <RevenueTab onError={setError} />}
       {tab === "costs" && <PlatformCostsTab onError={setError} onNotice={setNotice} />}

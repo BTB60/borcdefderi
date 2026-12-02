@@ -6,6 +6,8 @@
     <!-- Android 13+: needed to show notifications with sound. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <!-- Tətbiq kilidi: open with face / fingerprint -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <!-- In-app update: lets HesabPro open the Android installer for its own new version. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application

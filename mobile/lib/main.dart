@@ -6,9 +6,11 @@ import 'config.dart';
 import 'screens/admin_screens.dart';
 import 'screens/auth_screens.dart';
 import 'screens/home_shell.dart';
+import 'screens/lock_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/password_screens.dart';
 import 'screens/subscription_expired_screen.dart';
+import 'state/app_lock.dart';
 import 'state/notification_alerts.dart';
 import 'state/session.dart';
 import 'theme.dart';
@@ -17,6 +19,13 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final api = ApiClient(baseUrl: apiBaseUrl)..warmUp();
   final session = Session(api: api, tokens: SecureTokenStore());
+  await AppLock.instance.load(); // Tətbiq kilidi: a phone with a PIN starts locked
+  var wasSignedIn = false;
+  session.addListener(() {
+    // signing out removes the lock, so the next person on this phone is not stuck with someone else's PIN
+    if (wasSignedIn && !session.isSignedIn && !session.restoring) AppLock.instance.disable();
+    wasSignedIn = session.isSignedIn;
+  });
   NotificationAlerts(session).start();
   final onboarding = await OnboardingScreen.shouldShow();
   runApp(BorcdefteriApp(session: session, showOnboarding: onboarding));
@@ -54,6 +63,27 @@ class _BorcdefteriAppState extends State<BorcdefteriApp> {
       // Material texts (date pickers, dialogs) in Azerbaijani; without these delegates every date picker fails.
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [Locale('az'), Locale('en')],
+      // Tətbiq kilidi over every screen while it is locked (its own navigator, so its dialogs work)
+      builder: (context, child) => ListenableBuilder(
+        listenable: Listenable.merge([AppLock.instance, widget.session]),
+        builder: (context, _) {
+          final showLock = AppLock.instance.locked && widget.session.isSignedIn && !widget.session.restoring;
+          return Stack(children: [
+            ?child,
+            if (showLock)
+              Positioned.fill(
+                // its own hero scope: sharing the app's HeroController breaks the app's navigator once this one goes
+                child: HeroControllerScope.none(
+                  child: Navigator(
+                    onGenerateRoute: (_) => MaterialPageRoute(
+                      builder: (_) => LockScreen(lock: AppLock.instance, session: widget.session),
+                    ),
+                  ),
+                ),
+              ),
+          ]);
+        },
+      ),
       home: ListenableBuilder(
         listenable: widget.session,
         builder: (context, _) {

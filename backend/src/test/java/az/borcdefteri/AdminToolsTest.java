@@ -184,4 +184,35 @@ class AdminToolsTest extends IntegrationTestBase {
         String other = register("Başqa Mağaza P1");
         get(other, "/api/subscriptions/" + sub + "/invoice").andExpect(status().isNotFound());
     }
+
+    @Test
+    void bothStoresGetBonusDaysWhenTheInvitedStorePays() throws Exception {
+        String inviter = register("Dəvət Edən D1");
+        activateSubscription(inviter, "MONTHLY");
+        String code = body(get(inviter, "/api/referrals").andExpect(status().isOk())).get("code").asText();
+        assertThat(code).hasSize(6);
+        String admin = adminToken();
+        LocalDate inviterEnd = LocalDate.parse(storeRow(admin, "Dəvət Edən D1").get("subscriptionEnd").asText());
+
+        String invited = body(postRaw("/api/auth/register", Map.of("email", uniqueEmail("dvt"), "password", OWNER_PASSWORD,
+                "fullName", "Dəvətli", "storeName", "Dəvətli Mağaza D1", "referralCode", code.toLowerCase())))
+                .get("token").asText();
+        assertThat(body(get(inviter, "/api/referrals")).get("invited").asLong()).isEqualTo(1);
+
+        activateSubscription(invited, "MONTHLY");
+        JsonNode invitedRow = storeRow(admin, "Dəvətli Mağaza D1");
+        LocalDate today = LocalDate.now(clock);
+        // a month plus 30 bonus days
+        assertThat(LocalDate.parse(invitedRow.get("subscriptionEnd").asText())).isEqualTo(today.plusMonths(1).minusDays(1).plusDays(30));
+        assertThat(LocalDate.parse(storeRow(admin, "Dəvət Edən D1").get("subscriptionEnd").asText())).isEqualTo(inviterEnd.plusDays(30));
+        assertThat(body(get(inviter, "/api/referrals")).get("rewarded").asLong()).isEqualTo(1);
+
+        // the second payment of the invited store gives nothing more
+        activateSubscription(invited, "MONTHLY");
+        assertThat(LocalDate.parse(storeRow(admin, "Dəvət Edən D1").get("subscriptionEnd").asText())).isEqualTo(inviterEnd.plusDays(30));
+
+        // an unknown code does not stop a sign-up
+        postRaw("/api/auth/register", Map.of("email", uniqueEmail("dvt2"), "password", OWNER_PASSWORD,
+                "fullName", "X", "storeName", "Kodsuz D1", "referralCode", "YOXDUR")).andExpect(status().isCreated());
+    }
 }

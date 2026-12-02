@@ -29,10 +29,13 @@ public class AuthService {
     private final SubscriptionService subscriptions;
     private final TwoFactorService twoFactor;
     private final az.borcdefteri.subscriptions.PromoService promos;
+    private final az.borcdefteri.subscriptions.ReferralService referrals;
 
     public AuthService(JdbcClient jdbc, PasswordEncoder passwordEncoder, JwtService jwtService,
                        AuditService audit, TenantService tenant, SubscriptionService subscriptions, TwoFactorService twoFactor,
-                       az.borcdefteri.subscriptions.PromoService promos) {
+                       az.borcdefteri.subscriptions.PromoService promos,
+                       az.borcdefteri.subscriptions.ReferralService referrals) {
+        this.referrals = referrals;
         this.twoFactor = twoFactor;
         this.promos = promos;
         this.jdbc = jdbc;
@@ -77,6 +80,7 @@ public class AuthService {
 
         audit.log(storeId, userId, "STORE_REGISTERED", "STORE", storeId.toString(), "Mağaza qeydiyyatı: " + req.storeName());
         promos.startTrial(storeId, userId); // free trial, if the admin has it switched on
+        referrals.linkAtRegistration(storeId, req.referralCode()); // Dəvət proqramı: ?ref=CODE
         return new AuthResponse(jwtService.issue(userId, "USER"), jwtService.expiresInSeconds(), me(userId));
     }
 

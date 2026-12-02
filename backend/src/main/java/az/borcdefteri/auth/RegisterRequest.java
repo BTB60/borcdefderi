@@ -12,5 +12,7 @@ public record RegisterRequest(
         @Pattern(regexp = "^[+0-9 ()-]{0,30}$", message = "Telefon nömrəsi düzgün deyil") String phone,
         @NotBlank @Size(max = 150) String storeName,
         @Pattern(regexp = "^[+0-9 ()-]{0,30}$", message = "Telefon nömrəsi düzgün deyil") String storePhone,
-        @Size(max = 255) String storeAddress
+        @Size(max = 255) String storeAddress,
+        /** Dəvət proqramı: the inviting store's code from /register?ref=CODE; optional. */
+        @Size(max = 12) String referralCode
 ) {}

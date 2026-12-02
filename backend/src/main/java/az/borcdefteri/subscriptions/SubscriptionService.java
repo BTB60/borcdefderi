@@ -99,11 +99,13 @@ public class SubscriptionService {
     private final PlanService plans;
     private final NotificationService notifications;
     private final PromoService promos;
+    private final ReferralService referrals;
 
     public SubscriptionService(JdbcClient jdbc, TenantService tenant, ReceiptStorage receipts, AuditService audit,
                                AppProperties props, PlanService plans, NotificationService notifications,
-                               PromoService promos) {
+                               PromoService promos, ReferralService referrals) {
         this.promos = promos;
+        this.referrals = referrals;
         this.jdbc = jdbc;
         this.tenant = tenant;
         this.receipts = receipts;
@@ -337,6 +339,7 @@ public class SubscriptionService {
                 subscriptionId.toString(), sub.planName() + ", " + sub.amount() + " AZN, aktiv: " + period[0] + " - " + period[1]);
         notifications.create(storeId, "PAYMENT_APPROVED", "Ödənişiniz təsdiqləndi",
                 sub.planName() + " paketi aktivdir: " + AZ_DATE.format(period[0]) + " – " + AZ_DATE.format(period[1]) + ".");
+        if (ReferralService.paid(sub.trial(), sub.amount())) referrals.onPaid(storeId, subscriptionId);
         return getView(subscriptionId);
     }
 
@@ -384,6 +387,7 @@ public class SubscriptionService {
                 plan.name() + " aktiv: " + period[0] + " - " + period[1]);
         notifications.create(storeId, "SUBSCRIPTION_ACTIVATED", "Abunəliyiniz aktivləşdirildi",
                 plan.name() + " paketi aktivdir: " + AZ_DATE.format(period[0]) + " – " + AZ_DATE.format(period[1]) + ".");
+        if (ReferralService.paid(false, option.price())) referrals.onPaid(storeId, subId);
         return getView(subId);
     }
 

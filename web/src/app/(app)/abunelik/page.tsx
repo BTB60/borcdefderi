@@ -8,6 +8,7 @@ import { Countdown, WARN_DAYS } from "@/components/Countdown";
 import { PlanCard } from "@/components/PlanCard";
 import { METHOD_TEXT, REQUEST_STATUS_LABEL, REQUEST_STATUS_TONE } from "@/components/admin/PaymentRequestsTab";
 import { ApiError, api, openProtected } from "@/lib/api";
+import { InviteCard } from "@/components/referral/InviteCard";
 import { useAuth } from "@/lib/auth";
 import { SUBSCRIPTION_STATUS_LABEL, formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { PERIOD_LABEL } from "@/lib/plans";
@@ -112,6 +113,7 @@ export default function SubscriptionPage() {
         </div>
       )}
       {!isOwner && <div className="mb-8"><Alert kind="info">Abunəliyi yalnız mağaza sahibi ala bilər.</Alert></div>}
+      {isOwner && summary.active && <InviteCard />}
 
       <Card>
         <h2 className="mb-4 font-serif text-lg font-semibold text-navy-800">Ödəniş sorğularım</h2>

@@ -44,7 +44,7 @@ public class AdminController {
                              String primaryColor, String secondaryColor, String backgroundColor,
                              String textColor, String buttonColor,
                              @Min(0) Integer maxProducts,
-                             @Size(max = 10) List<String> modules) {
+                             @Size(max = 30) List<String> modules) {
 
         boolean legacy() {
             return priceMonthly == null && priceQuarterly == null && priceSemiAnnual == null && priceYearly == null

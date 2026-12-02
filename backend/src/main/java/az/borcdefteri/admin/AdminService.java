@@ -25,6 +25,8 @@ public class AdminService {
 
     /** Days without any activity after which a paying store counts as "not using". */
     static final int IDLE_DAYS = 14;
+    /** "Satış dayanıb": at least this many sales in the 30 days before this week, none this week. */
+    static final int SALES_STOPPED_MIN = 5;
 
     private final JdbcClient jdbc;
     private final TenantService tenant;
@@ -70,10 +72,17 @@ public class AdminService {
                            AND sa.sold_on >= :monthStart) AS sales_month,
                        (SELECT COALESCE(SUM(sa.total), 0) FROM sales sa WHERE sa.store_id = s.id
                            AND sa.status = 'COMPLETED' AND sa.sold_on >= :monthStart) AS sales_month_total,
+                       (SELECT MAX(sa.created_at) FROM sales sa WHERE sa.store_id = s.id AND sa.status = 'COMPLETED') AS last_sale_at,
+                       (SELECT COUNT(*) FROM sales sa WHERE sa.store_id = s.id AND sa.status = 'COMPLETED'
+                           AND sa.sold_on >= :week) AS sales_week,
+                       (SELECT COUNT(*) FROM sales sa WHERE sa.store_id = s.id AND sa.status = 'COMPLETED'
+                           AND sa.sold_on >= :prevFrom AND sa.sold_on < :week) AS sales_prev,
                        (SELECT sb.trial FROM subscriptions sb WHERE sb.store_id = s.id AND sb.status = 'ACTIVE'
                            AND sb.start_date <= :today AND sb.end_date >= :today
                          ORDER BY sb.start_date LIMIT 1) AS on_trial,
-                       s.admin_tags,
+                       s.admin_tags, s.branch_of,
+                       (SELECT root.name FROM stores root WHERE root.id = s.branch_of) AS branch_of_name,
+                       (SELECT COUNT(*) FROM stores br WHERE br.branch_of = s.id) AS branch_count,
                        (SELECT MIN(n.follow_up_on) FROM admin_store_notes n
                          WHERE n.store_id = s.id AND n.done_at IS NULL) AS next_follow_up
                 FROM stores s
@@ -88,6 +97,7 @@ public class AdminService {
                 ORDER BY s.created_at DESC
                 """)
                 .param("q", like).param("today", today).param("monthStart", today.withDayOfMonth(1))
+                .param("week", today.minusDays(6)).param("prevFrom", today.minusDays(36))
                 .query((rs, n) -> {
                     LocalDate end = rs.getObject("subscription_end", LocalDate.class);
                     String activePlan = rs.getString("active_plan");
@@ -123,6 +133,9 @@ public class AdminService {
                     row.put("salesTotalThisMonth", Money.of(rs.getBigDecimal("sales_month_total")));
                     row.put("onTrial", trial);
                     row.put("tags", AdminCrmService.parseTags(rs.getString("admin_tags")));
+                    row.put("branchOf", rs.getObject("branch_of", UUID.class));
+                    row.put("branchOfName", rs.getString("branch_of_name"));
+                    row.put("branchCount", rs.getLong("branch_count"));
                     row.put("nextFollowUp", rs.getObject("next_follow_up", LocalDate.class));
                     // "Ödəyir, amma istifadə etmir": a paid, active package and nobody of the store did anything
                     // for 14 days (and the store is older than that)
@@ -130,6 +143,15 @@ public class AdminService {
                     OffsetDateTime created = rs.getObject("created_at", OffsetDateTime.class);
                     row.put("idle", "ACTIVE".equals(state) && !trial && created != null && created.isBefore(idleSince)
                             && (lastActivity == null || lastActivity.isBefore(idleSince)));
+                    // churn signals: the store used to sell (5+ sales in the 30 days before) and sold nothing this week;
+                    // the package ends within a week while the store is in use — a renewal call is worth it
+                    long week = rs.getLong("sales_week");
+                    row.put("lastSaleAt", rs.getObject("last_sale_at", OffsetDateTime.class));
+                    row.put("salesThisWeek", week);
+                    row.put("salesStopped", week == 0 && rs.getLong("sales_prev") >= SALES_STOPPED_MIN);
+                    OffsetDateTime weekAgo = OffsetDateTime.now().minusDays(7);
+                    row.put("renewalDue", "ACTIVE".equals(state) && daysRemaining != null && daysRemaining <= 7
+                            && lastActivity != null && lastActivity.isAfter(weekAgo));
                     return row;
                 })
                 .list();

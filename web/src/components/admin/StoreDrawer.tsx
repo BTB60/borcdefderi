@@ -105,6 +105,18 @@ export function StoreDrawer({ store, onClose, onActivate, onExtend, onChanged, a
     }
   }, [section, log, store.id]);
 
+  /** "Mağazaya bax": a new tab shows the store as its owner sees it — read-only, 30 minutes, logged. */
+  async function viewStore() {
+    const tab = window.open("about:blank", "_blank");
+    try {
+      const r = await api<{ token: string }>(`/api/admin/stores/${store.id}/view`, { method: "POST", json: {} });
+      if (tab) tab.location.href = `/baxis#${r.token}`;
+    } catch (e) {
+      tab?.close();
+      setError(e instanceof ApiError ? e.message : "Baxış açılmadı");
+    }
+  }
+
   async function run(fn: () => Promise<unknown>, notice: string) {
     setBusy(true);
     setError(null);
@@ -214,6 +226,7 @@ export function StoreDrawer({ store, onClose, onActivate, onExtend, onChanged, a
         <div className="flex gap-2">
           {!isSupportAdmin && <Button variant="gold" onClick={() => onActivate(store)}>{store.activePlan ? "Yenilə" : "Aktiv et"}</Button>}
           {!isSupportAdmin && store.activePlan && <Button variant="outline" onClick={() => onExtend(store)}>Uzat</Button>}
+          {!isSupportAdmin && <Button variant="outline" onClick={() => void viewStore()} title="Mağazanı sahibinin gördüyü kimi açır — yalnız oxumaq, 30 dəqiqə, audit jurnalına yazılır">👁 Mağazaya bax</Button>}
         </div>
       </div>
 

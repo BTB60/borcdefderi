@@ -16,6 +16,7 @@ export function GrowthTab({ onError, onNotice }: Props) {
   return (
     <div className="space-y-6">
       <TrialCard onError={onError} onNotice={onNotice} />
+      <ReferralCard onError={onError} onNotice={onNotice} />
       <PromoCard onError={onError} onNotice={onNotice} />
       <AnnouncementsCard onError={onError} onNotice={onNotice} />
       <AdStoriesCard onError={onError} onNotice={onNotice} />
@@ -68,6 +69,61 @@ function TrialCard({ onError, onNotice }: Props) {
           </Field>
           <Button type="submit" disabled={busy}>Saxla</Button>
         </form>
+      )}
+    </Card>
+  );
+}
+
+type ReferralAdmin = { days: number; invited: number; rewarded: number; recent: { referrer: string; referee: string; days: number; createdAt: string }[] };
+
+/** Dəvət proqramı: bonus days for both stores when an invited store pays its first package; 0 = off. */
+function ReferralCard({ onError, onNotice }: Props) {
+  const [data, setData] = useState<ReferralAdmin | null>(null);
+  const [days, setDays] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api<ReferralAdmin>("/api/admin/referrals").then((d) => { setData(d); setDays(String(d.days)); })
+      .catch((e) => onError(err(e, "Dəvət ayarı yüklənmədi")));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    onError(null);
+    try {
+      const d = await api<ReferralAdmin>("/api/admin/referrals/settings", { method: "PUT", json: { days: Number(days) || 0 } });
+      setData(d);
+      onNotice?.(d.days > 0 ? `Dəvət bonusu: hər iki mağazaya ${d.days} gün` : "Dəvət proqramı söndürüldü");
+    } catch (e2) {
+      onError(err(e2, "Saxlanmadı"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <h2 className="font-serif text-lg font-semibold text-navy-800">Dəvət proqramı</h2>
+      <p className="mb-4 text-sm text-slate-500">Mağaza öz linkini paylaşır; dəvət olunan mağaza ilk pullu paketini alanda hər ikisinə bu qədər gün əlavə olunur. 0 = söndürülüb.</p>
+      {!data ? <Spinner /> : (
+        <>
+          <form onSubmit={save} className="grid gap-4 sm:grid-cols-[160px_auto] sm:items-end">
+            <Field label="Bonus (gün)"><Input type="number" min={0} max={365} value={days} onChange={(e) => setDays(e.target.value)} /></Field>
+            <Button type="submit" disabled={busy}>Saxla</Button>
+          </form>
+          <p className="mt-4 text-sm text-slate-600">Dəvətlə qeydiyyat: <strong>{data.invited}</strong> · bonus verilib: <strong>{data.rewarded}</strong></p>
+          {data.recent.length > 0 && (
+            <ul className="mt-2 divide-y divide-slate-100 text-sm">
+              {data.recent.map((r, i) => (
+                <li key={i} className="flex justify-between gap-3 py-1.5">
+                  <span className="text-navy-800">{r.referrer} → {r.referee}</span>
+                  <span className="text-xs text-slate-500">+{r.days} gün · {formatDate(r.createdAt)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </Card>
   );

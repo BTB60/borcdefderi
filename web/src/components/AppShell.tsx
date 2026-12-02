@@ -11,7 +11,7 @@ import { desktop, type UpdateStatus } from "@/lib/desktop";
 import { PinPad } from "@/components/sales/PinPad";
 import { TillLock, lockNow } from "@/components/sales/TillLock";
 import { useAuth } from "@/lib/auth";
-import { api, openProtected } from "@/lib/api";
+import { api, endView, openProtected, viewMode } from "@/lib/api";
 import { JOB_TITLE_LABEL } from "@/lib/format";
 import type { Permission } from "@/lib/types";
 import { cx } from "./ui";
@@ -27,26 +27,27 @@ import { DaySummaryButton } from "./dashboard/DaySummary";
 const SETTINGS_ICON = "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.3l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2.2-1.3L14.3 3h-4l-.4 2.5a7.6 7.6 0 0 0-2.2 1.3l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.6l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2.2 1.3l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.2-1.3l2.4 1 2-3.4-2-1.6c.1-.4.1-.9.1-1.3Z";
 
 const DOWNLOAD_ICON = "M12 3v12m0 0-4-4m4 4 4-4M5 21h14";
+const SUPPORT_ICON = "M4 5h16v11H8l-4 4V5Zm4 5h8M8 8h5";
 
 export type NavItem = { href: string; label: string; icon: string; permission?: Permission; anyOf?: Permission[]; ownerOnly?: boolean; module?: string; jobTitle?: string };
 const DEBT_PERMISSIONS: Permission[] = ["CUSTOMER_DEBTS", "COMPANY_RECEIVABLES", "COMPANY_PAYABLES"];
 
 const STORE_NAV: NavItem[] = [
   { href: "/dashboard", label: "Panel", icon: "M3 13h8V3H3v10Zm10 8h8V11h-8v10ZM3 21h8v-6H3v6Zm10-18v6h8V3h-8Z", permission: "REPORTS" },
-  { href: "/komekci", label: "Köməkçi (AI)", icon: "M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3Zm6 11 .9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1Z", ownerOnly: true },
+  { href: "/komekci", label: "Köməkçi (AI)", icon: "M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3Zm6 11 .9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1Z", ownerOnly: true, module: "ASSISTANT" },
   { href: "/borclar/musteriler", label: "Müştəri borcları", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0", permission: "CUSTOMER_DEBTS" },
   { href: "/borclar/debitorlar", label: "Tədarükçünün bizə borcu", icon: "M3 6h18v12H3V6Zm0 4h18M7 15h4", permission: "COMPANY_RECEIVABLES" },
   { href: "/borclar/kreditorlar", label: "Bizim tədarükçüyə borcumuz", icon: "M4 4h16v16H4V4Zm4 4h8M8 12h8M8 16h5", permission: "COMPANY_PAYABLES" },
   { href: "/odenisler", label: "Ödənişlər", icon: "M4 7h16v10H4V7Zm0 3h16", anyOf: DEBT_PERMISSIONS },
-  { href: "/zemanet", label: "Zəmanət (IMEI)", icon: "M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Zm-3 9 2 2 4-4", permission: "SALES" },
-  { href: "/taksitler", label: "Taksitlər", icon: "M8 2v4m8-4v4M3 10h18M5 6h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm3 9h2m4 0h2m-8 3h2", permission: "CUSTOMER_DEBTS" },
+  { href: "/zemanet", label: "Zəmanət (IMEI)", icon: "M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Zm-3 9 2 2 4-4", permission: "SALES", module: "WARRANTY" },
+  { href: "/taksitler", label: "Taksitlər", icon: "M8 2v4m8-4v4M3 10h18M5 6h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm3 9h2m4 0h2m-8 3h2", permission: "CUSTOMER_DEBTS", module: "INSTALLMENTS" },
   { href: "/xatirlatmalar", label: "Xatırlatmalar", icon: "M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9Zm4.3 13a1.94 1.94 0 0 0 3.4 0", permission: "CUSTOMER_DEBTS" },
   { href: "/satis", label: "Satış", icon: "M3 4h2l2.4 11h11.2L21 8H6.2M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm9 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z", permission: "SALES" },
-  { href: "/sifarisler", label: "Onlayn sifarişlər", icon: "M4 6h16l-1.5 9h-13L4 6Zm3 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm10 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2ZM8 3h8", permission: "SALES" },
-  { href: "/bonus-kartlari", label: "Bonus kartları", icon: "M3 6h18v12H3V6Zm0 4h18M7 15h3", anyOf: ["SALES", "CUSTOMER_DEBTS"] },
-  { href: "/kart-studio", label: "Kart Studio", icon: "M12 3a9 9 0 1 0 0 18c1 0 1.5-.7 1.5-1.5 0-.9-.6-1.2-.6-2 0-.8.7-1.5 1.6-1.5H17a4 4 0 0 0 4-4c0-5-4-9-9-9Zm-5 9h.01M9 7h.01M15 7h.01", anyOf: ["SALES", "TILL_SETTINGS"] },
-  { href: "/reklamlar", label: "Reklamlar", icon: "M4 10v4h3l5 4V6L7 10H4Zm12-1.5a4 4 0 0 1 0 7M18.5 6a7.5 7.5 0 0 1 0 12", permission: "SALES" },
-  { href: "/catdirilma", label: "Çatdırılma", icon: "M3 7h11v9H3V7Zm11 3h4l3 3v3h-7v-6ZM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm10 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z", permission: "SALES", jobTitle: "COURIER" },
+  { href: "/sifarisler", label: "Onlayn sifarişlər", icon: "M4 6h16l-1.5 9h-13L4 6Zm3 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm10 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2ZM8 3h8", permission: "SALES", module: "ONLINE_ORDERS" },
+  { href: "/bonus-kartlari", label: "Bonus kartları", icon: "M3 6h18v12H3V6Zm0 4h18M7 15h3", anyOf: ["SALES", "CUSTOMER_DEBTS"], module: "LOYALTY" },
+  { href: "/kart-studio", label: "Kart Studio", icon: "M12 3a9 9 0 1 0 0 18c1 0 1.5-.7 1.5-1.5 0-.9-.6-1.2-.6-2 0-.8.7-1.5 1.6-1.5H17a4 4 0 0 0 4-4c0-5-4-9-9-9Zm-5 9h.01M9 7h.01M15 7h.01", anyOf: ["SALES", "TILL_SETTINGS"], module: "LOYALTY" },
+  { href: "/reklamlar", label: "Reklamlar", icon: "M4 10v4h3l5 4V6L7 10H4Zm12-1.5a4 4 0 0 1 0 7M18.5 6a7.5 7.5 0 0 1 0 12", permission: "SALES", module: "ADS" },
+  { href: "/catdirilma", label: "Çatdırılma", icon: "M3 7h11v9H3V7Zm11 3h4l3 3v3h-7v-6ZM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm10 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z", permission: "SALES", jobTitle: "COURIER", module: "DELIVERY" },
   { href: "/anbar", label: "Anbar", icon: "M3 9l9-6 9 6v11H3V9Zm6 11v-6h6v6", permission: "INVENTORY" },
   { href: "/maliyye", label: "Gəlir və mənfəət", icon: "M4 19h16M6 16l4-5 3 3 5-7", permission: "REPORTS" },
   { href: "/kassa", label: "Kassa və bank", icon: "M3 7h18v12H3V7Zm0 4h18M7 3h10v4H7V3Z", permission: "CASH" },
@@ -61,6 +62,7 @@ const STORE_NAV: NavItem[] = [
   { href: "/davamiyyet", label: "Davamiyyət", icon: "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z" },
   { href: "/fealiyyet", label: "İşçi fəaliyyəti", icon: "M4 19h16M7 16V9m5 7V5m5 11v-4", ownerOnly: true, module: "EMPLOYEES" },
   { href: "/tetbiqler", label: "Tətbiqi yüklə", icon: DOWNLOAD_ICON, ownerOnly: true },
+  { href: "/destek", label: "Kömək və dəstək", icon: SUPPORT_ICON },
   { href: "/profil", label: "Parametrlər", icon: SETTINGS_ICON },
 ];
 
@@ -428,10 +430,24 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className={cx("mx-auto max-w-7xl px-4 pt-2 sm:px-8 lg:py-8", !isSuperAdmin && atTabRoot ? "pb-28 lg:pb-8" : "pb-6")}>{!isSuperAdmin && <AnnouncementBanner />}{children}</main>
+        <main className={cx("mx-auto max-w-7xl px-4 pt-2 sm:px-8 lg:py-8", !isSuperAdmin && atTabRoot ? "pb-28 lg:pb-8" : "pb-6")}><ViewModeBar />{!isSuperAdmin && <AnnouncementBanner />}{children}</main>
         {/* like the app: a page opened from a tab or from "Daha" covers the tabs */}
         {!isSuperAdmin && atTabRoot && <MobileTabBar tabs={tabs} />}
       </div>
+    </div>
+  );
+}
+
+/** Admin "Mağazaya bax": this tab shows the store as its owner sees it, read-only, for 30 minutes. */
+function ViewModeBar() {
+  const [on, setOn] = useState(false);
+  useEffect(() => setOn(viewMode()), []);
+  if (!on) return null;
+  return (
+    <div className="sticky top-0 z-30 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-violet-700 px-4 py-2.5 text-sm text-white shadow-lg">
+      <span>👁 <strong>Baxış rejimi</strong> — mağazanı sahibinin gördüyü kimi görürsünüz. Yalnız oxumaq olar, 30 dəqiqə etibarlıdır.</span>
+      <button type="button" onClick={() => { endView(); window.close(); window.location.href = "/admin"; }}
+        className="rounded-lg bg-white/15 px-3 py-1 font-medium hover:bg-white/25">Baxışı bitir</button>
     </div>
   );
 }

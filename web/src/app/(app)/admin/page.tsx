@@ -18,6 +18,7 @@ import { OverviewTab } from "@/components/admin/OverviewTab";
 import { StoreDrawer } from "@/components/admin/StoreDrawer";
 import { GrowthTab } from "@/components/admin/GrowthTab";
 import { PlatformCostsTab } from "@/components/admin/PlatformCosts";
+import { SupportTab } from "@/components/admin/SupportTab";
 import { tagTone } from "@/components/admin/StoreNotes";
 import { optionLabel } from "@/lib/plans";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
@@ -78,6 +79,7 @@ function Admin() {
       {tab === "expiring" && <ExpiringStoresTab onError={setError} onNotice={setNotice} />}
       {tab === "subscriptions" && <PaymentRequestsTab onError={setError} onNotice={setNotice} />}
       {tab === "cards" && <CardCreditsTab onError={setError} onNotice={setNotice} />}
+      {tab === "support" && <SupportTab onError={setError} />}
       {tab === "plans" && <PlansTab onError={setError} onNotice={setNotice} />}
       {tab === "revenue" && <RevenueTab onError={setError} />}
       {tab === "costs" && <PlatformCostsTab onError={setError} onNotice={setNotice} />}
@@ -96,7 +98,7 @@ function errorText(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback;
 }
 
-type StoreFilter = "attention" | "new" | "all" | "active" | "expired" | "none" | "idle";
+type StoreFilter = "attention" | "new" | "all" | "active" | "expired" | "none" | "idle" | "stopped" | "renewal" | "branches";
 
 /** Human-readable names for audit actions (store activity history). */
 const ACTION_LABEL: Record<string, string> = {
@@ -248,6 +250,9 @@ function StoresTab({ onError, onNotice }: TabProps) {
         case "expired": return s.subscriptionState === "EXPIRED";
         case "none": return s.subscriptionState === "NONE";
         case "idle": return !!s.idle;
+        case "stopped": return !!s.salesStopped;
+        case "renewal": return !!s.renewalDue;
+        case "branches": return !!s.branchOf || (s.branchCount ?? 0) > 0;
         case "new": return now - new Date(s.createdAt).getTime() < NEW_DAYS * 86_400_000;
         default: return true;
       }
@@ -261,6 +266,9 @@ function StoresTab({ onError, onNotice }: TabProps) {
     { key: "new", label: `Yeni qeydiyyatlar (${NEW_DAYS} gün)` },
     { key: "none", label: "Gözləmədə (abunəsiz)" },
     { key: "idle", label: `Ödəyir, amma istifadə etmir (${all.filter((s) => s.idle).length})` },
+    { key: "stopped", label: `Satış dayanıb (${all.filter((s) => s.salesStopped).length})` },
+    { key: "renewal", label: `Bitir, amma istifadə edir (${all.filter((s) => s.renewalDue).length})` },
+    { key: "branches", label: `Filiallı (${all.filter((s) => s.branchOf || (s.branchCount ?? 0) > 0).length})` },
     { key: "all", label: "Hamısı" },
   ];
 
@@ -310,6 +318,8 @@ function StoresTab({ onError, onNotice }: TabProps) {
                     <Td>
                       <div className={`font-medium ${red ? "text-rose-700" : "text-navy-800"}`}>{s.name}</div>
                       <div className="text-xs text-slate-400">{formatDate(s.createdAt)}</div>
+                      {s.branchOfName && <div className="mt-1 text-xs text-violet-700">📍 Filial · {s.branchOfName}</div>}
+                      {(s.branchCount ?? 0) > 0 && <div className="mt-1 text-xs text-violet-700">🏠 {s.branchCount} filial</div>}
                       {(s.tags?.length ?? 0) > 0 && (
                         <div className="mt-1 flex flex-wrap gap-1">{s.tags!.map((t) => <Badge key={t} tone={tagTone(t)}>{t}</Badge>)}</div>
                       )}
@@ -329,7 +339,10 @@ function StoresTab({ onError, onNotice }: TabProps) {
                     <Td>
                       <div className="text-xs text-slate-500">Son giriş: {s.lastLoginAt ? formatDateTime(s.lastLoginAt) : "—"}</div>
                       <div className="text-xs text-slate-500">Bu ay: {s.salesThisMonth ?? 0} satış · {formatMoney(s.salesTotalThisMonth ?? 0)}</div>
+                      <div className="text-xs text-slate-500">Son satış: {s.lastSaleAt ? formatDateTime(s.lastSaleAt) : "—"}</div>
                       {s.idle && <span className="mt-1 inline-block"><Badge tone="rose">Ödəyir, istifadə etmir</Badge></span>}
+                      {s.salesStopped && <span className="mt-1 inline-block"><Badge tone="rose">Satış dayanıb</Badge></span>}
+                      {s.renewalDue && <span className="mt-1 inline-block"><Badge tone="amber">Bitir, istifadə edir — zəng edin</Badge></span>}
                     </Td>
                     <Td>
                       {s.pendingPlanCode ? (

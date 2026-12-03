@@ -23,6 +23,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -121,12 +122,15 @@ public class SalesService {
     private final DebtService debts;
     private final AuditService audit;
     private final BonusService bonus;
+    private final BonusRulesService bonusRules;
     private final ReturnApprovalService approvals;
     private final az.borcdefteri.customers.CreditLimitService limits;
 
     public SalesService(JdbcClient jdbc, TenantService tenant, InventoryService inventory, CashService cash,
                         PartyAccountService accounts, DebtService debts, AuditService audit, BonusService bonus,
-                        ReturnApprovalService approvals, az.borcdefteri.customers.CreditLimitService limits) {
+                        ReturnApprovalService approvals, az.borcdefteri.customers.CreditLimitService limits,
+                        BonusRulesService bonusRules) {
+        this.bonusRules = bonusRules;
         this.limits = limits;
         this.bonus = bonus;
         this.jdbc = jdbc;
@@ -216,6 +220,11 @@ public class SalesService {
             if (bonusUsed.compareTo(subtotal.subtract(discount)) > 0) {
                 throw ApiException.badRequest("BONUS_EXCEEDS", "Bonus satış məbləğindən çox ola bilməz");
             }
+            int maxPct = bonusRules.maxPayPercent(m.storeId());
+            BigDecimal cap = subtotal.subtract(discount).multiply(BigDecimal.valueOf(maxPct)).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.DOWN);
+            if (maxPct < 100 && bonusUsed.compareTo(cap) > 0) {
+                throw ApiException.badRequest("BONUS_LIMIT", "Bonusla çekin ən çox " + maxPct + "%-i ödənə bilər (" + cap + " AZN)");
+            }
             discount = Money.of(discount.add(bonusUsed)); // bonus is spent as a discount
         }
         BigDecimal total = Money.of(subtotal.subtract(discount));
@@ -289,6 +298,10 @@ public class SalesService {
         if (req.customerId() != null) {
             bonus.add(m, req.customerId(), saleId, "USE", bonusUsed.negate(), number);
             bonus.add(m, req.customerId(), saleId, "EARN", bonusEarned, number);
+            // möhür kartı and the referral bonus
+            Map<UUID, BigDecimal> qty = new HashMap<>();
+            for (Line l : lines) qty.merge(l.p().id(), l.qty(), BigDecimal::add);
+            bonusRules.afterSale(m, req.customerId(), saleId, number, qty);
         }
         audit.log(m.storeId(), m.userId(), "SALE_CREATED", "SALE", saleId.toString(),
                 number + (wholesale ? " (topdan)" : "") + ": " + total + " AZN (nağd " + paidCash + ", kart " + paidCard + ", borc " + credit + ")");

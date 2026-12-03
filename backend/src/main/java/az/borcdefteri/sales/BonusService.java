@@ -35,11 +35,13 @@ public class BonusService {
     private final JdbcClient jdbc;
     private final TenantService tenant;
     private final AuditService audit;
+    private final BonusRulesService rules;
 
-    public BonusService(JdbcClient jdbc, TenantService tenant, AuditService audit) {
+    public BonusService(JdbcClient jdbc, TenantService tenant, AuditService audit, BonusRulesService rules) {
         this.jdbc = jdbc;
         this.tenant = tenant;
         this.audit = audit;
+        this.rules = rules;
     }
 
     public BigDecimal storePercent(UUID storeId) {
@@ -68,11 +70,16 @@ public class BonusService {
                 .param("k", kind).param("a", a).param("n", note).param("by", m.userId()).update();
     }
 
-    /** The bonus percent for a customer: their card's own percent, otherwise the store's. */
+    /**
+     * The bonus percent for a customer: their card's own percent, otherwise the store's. A card holder whose total
+     * purchases reached a tier (səviyyə) gets the tier's percent when it is higher.
+     */
     BigDecimal percentFor(UUID storeId, UUID customerId) {
         BigDecimal card = customerId == null ? null : jdbc.sql("SELECT percent FROM loyalty_cards WHERE customer_id = :c AND active")
                 .param("c", customerId).query(BigDecimal.class).optional().orElse(null);
-        return card != null ? card : storePercent(storeId);
+        if (card == null) return storePercent(storeId);
+        BonusRulesService.Tier tier = rules.tierFor(storeId, customerId);
+        return tier != null && tier.percent().compareTo(card) > 0 ? tier.percent() : card;
     }
 
     /** True when the customer's bonus card is blocked: no bonus is earned or spent. */
@@ -86,7 +93,8 @@ public class BonusService {
         if (cardBlocked(customerId)) return Money.zero();
         BigDecimal pct = percentFor(storeId, customerId);
         if (pct.signum() == 0 || paid.signum() <= 0) return Money.zero();
-        return paid.multiply(pct).divide(BigDecimal.valueOf(100), 2, RoundingMode.DOWN);
+        // e.g. Sunday x2 (the owner's weekday multiplier)
+        return paid.multiply(pct).multiply(rules.multiplier(storeId)).divide(BigDecimal.valueOf(100), 2, RoundingMode.DOWN);
     }
 
     /**

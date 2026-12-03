@@ -42,7 +42,11 @@ public class CustomerAppService {
     public record Session(String token, String phone, String name) {}
 
     public record Card(UUID id, String storeName, String storePhone, String number, String fullName, String firstName,
-                       BigDecimal percent, BigDecimal balance, boolean active, JsonNode design, OffsetDateTime createdAt) {}
+                       BigDecimal percent, BigDecimal balance, boolean active, JsonNode design, OffsetDateTime createdAt,
+                       /** Səviyyə, möhür kartı, when the bonus burns. */
+                       az.borcdefteri.sales.BonusRulesService.CardProgram program,
+                       /** "Dostunu dəvət et": the store's sign-up link with this card as the inviter; null when off. */
+                       String inviteLink) {}
 
     public record Me(String phone, String name, String firstName, List<Card> cards) {}
 
@@ -56,9 +60,11 @@ public class CustomerAppService {
     private final ObjectMapper json;
     private final Clock clock;
     private final az.borcdefteri.sales.StorePromoService promos;
+    private final az.borcdefteri.sales.BonusRulesService rules;
 
     public CustomerAppService(JdbcClient jdbc, JwtService jwt, SmsService sms, ObjectMapper json, Clock clock,
-                              az.borcdefteri.sales.StorePromoService promos) {
+                              az.borcdefteri.sales.StorePromoService promos, az.borcdefteri.sales.BonusRulesService rules) {
+        this.rules = rules;
         this.promos = promos;
         this.jdbc = jdbc;
         this.jwt = jwt;
@@ -164,7 +170,8 @@ public class CustomerAppService {
     private List<Card> cards(String phone) {
         return jdbc.sql("""
                 SELECT lc.id, st.name AS store_name, st.phone AS store_phone, c.code, lc.first_name, lc.last_name, lc.patronymic,
-                       lc.percent, lc.active, lc.created_at, st.print_design -> 'card' AS design,
+                       lc.percent, lc.active, lc.created_at, st.print_design -> 'card' AS design, st.id AS store_id, lc.customer_id,
+                       CASE WHEN st.card_signup_enabled AND st.bonus_referral_amount > 0 THEN st.card_signup_code END AS signup_code,
                        (SELECT COALESCE(SUM(e.amount), 0) FROM customer_bonus_entries e WHERE e.customer_id = lc.customer_id) AS balance
                 FROM loyalty_cards lc JOIN customers c ON c.id = lc.customer_id JOIN stores st ON st.id = lc.store_id
                 WHERE lc.active AND st.status = 'ACTIVE' AND right(regexp_replace(lc.phone, '[^0-9]', '', 'g'), 9) = :p
@@ -179,7 +186,10 @@ public class CustomerAppService {
                     return new Card(rs.getObject("id", UUID.class), rs.getString("store_name"), rs.getString("store_phone"),
                             rs.getString("code"), (last + " " + first + (pat == null ? "" : " " + pat)).trim(), first,
                             Money.of(rs.getBigDecimal("percent")), Money.of(rs.getBigDecimal("balance")), rs.getBoolean("active"),
-                            design, rs.getObject("created_at", OffsetDateTime.class));
+                            design, rs.getObject("created_at", OffsetDateTime.class),
+                            rules.programFor(rs.getObject("store_id", UUID.class), rs.getObject("customer_id", UUID.class)),
+                            rs.getString("signup_code") == null ? null
+                                    : "https://hesabpro.cloud/kart-qeydiyyat/" + rs.getString("signup_code") + "?ref=" + rs.getString("code"));
                 }).list();
     }
 

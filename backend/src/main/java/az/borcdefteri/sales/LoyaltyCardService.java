@@ -56,7 +56,7 @@ public class LoyaltyCardService {
 
     public record Entry(UUID id, String kind, BigDecimal amount, String saleNumber, String note, OffsetDateTime createdAt) {}
 
-    public record CardDetail(Card card, List<Entry> entries) {}
+    public record CardDetail(Card card, List<Entry> entries, BonusRulesService.CardProgram program) {}
 
     private final JdbcClient jdbc;
     private final TenantService tenant;
@@ -64,12 +64,14 @@ public class LoyaltyCardService {
     private final az.borcdefteri.subscriptions.PlanService plans;
     private final az.borcdefteri.notifications.SmsService sms;
     private final CardCreditService credits;
+    private final BonusRulesService rules;
 
     /** Short link to the customers' app (web redirect to the kart-latest APK). */
     static final String APP_LINK = "hesabpro.cloud/kart";
 
     public LoyaltyCardService(JdbcClient jdbc, TenantService tenant, AuditService audit, az.borcdefteri.subscriptions.PlanService plans,
-                              az.borcdefteri.notifications.SmsService sms, CardCreditService credits) {
+                              az.borcdefteri.notifications.SmsService sms, CardCreditService credits, BonusRulesService rules) {
+        this.rules = rules;
         this.credits = credits;
         this.jdbc = jdbc;
         this.tenant = tenant;
@@ -113,7 +115,7 @@ public class LoyaltyCardService {
                 .param("c", c.customerId())
                 .query((rs, n) -> new Entry(rs.getObject("id", UUID.class), rs.getString("kind"), Money.of(rs.getBigDecimal("amount")),
                         rs.getString("number"), rs.getString("note"), rs.getObject("created_at", OffsetDateTime.class))).list();
-        return new CardDetail(c, entries);
+        return new CardDetail(c, entries, rules.programFor(m.storeId(), c.customerId()));
     }
 
     /**
@@ -125,6 +127,16 @@ public class LoyaltyCardService {
     @Transactional
     public Card create(@Valid @RequestBody CardRequest req) {
         CurrentMember m = requireAccess();
+        return createFor(m.storeId(), m.userId(), req, false, null, null);
+    }
+
+    /**
+     * Makes the card for a store (the till, or the customer's own sign-up from the QR, done in the owner's name).
+     * {@code referredBy}: the inviting card (dəvət); {@code birthday}: kept on the customer for the birthday gift.
+     */
+    Card createFor(UUID storeId, UUID actorId, CardRequest req, boolean selfSignup, UUID referredBy, java.time.LocalDate birthday) {
+        record M(UUID storeId, UUID userId) {}
+        M m = new M(storeId, actorId);
         String digits = req.phone().replaceAll("[^0-9]", "");
         String last9 = digits.length() > 9 ? digits.substring(digits.length() - 9) : digits;
         UUID customer = jdbc.sql("""
@@ -153,7 +165,15 @@ public class LoyaltyCardService {
                 .param("id", id).param("s", m.storeId()).param("c", customer).param("f", req.firstName().trim())
                 .param("l", req.lastName().trim()).param("p", blank(req.patronymic())).param("ph", req.phone().trim())
                 .param("pct", req.percent()).param("code", code()).param("by", m.userId()).update();
-        audit.log(m.storeId(), m.userId(), "LOYALTY_CARD_CREATED", "CUSTOMER", customer.toString(), fullName + ", " + req.percent() + "%");
+        if (selfSignup || referredBy != null) {
+            jdbc.sql("UPDATE loyalty_cards SET self_signup = :ss, referred_by = :r WHERE id = :id")
+                    .param("ss", selfSignup).param("r", referredBy).param("id", id).update();
+        }
+        if (birthday != null) {
+            jdbc.sql("UPDATE customers SET birthday = :b WHERE id = :c AND birthday IS NULL").param("b", birthday).param("c", customer).update();
+        }
+        audit.log(m.storeId(), m.userId(), "LOYALTY_CARD_CREATED", "CUSTOMER", customer.toString(), fullName + ", " + req.percent() + "%"
+                + (selfSignup ? " (müştəri özü, QR)" : ""));
         Card card = load(m.storeId(), id);
         if (!Boolean.FALSE.equals(req.sendSms())) sendCardSms(m.storeId(), card);
         return card;

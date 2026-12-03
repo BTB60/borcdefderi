@@ -52,12 +52,37 @@ class LoyaltyCard {
         fullName = '${j['fullName'] ?? ''}',
         percent = _n(j['percent']),
         balance = _n(j['balance']),
-        design = CardDesign(j['design'] as Map<String, dynamic>?);
+        design = CardDesign(j['design'] as Map<String, dynamic>?),
+        program = j['program'] is Map<String, dynamic> ? CardProgram(j['program'] as Map<String, dynamic>) : null,
+        inviteLink = j['inviteLink'] as String?;
 
   final String id, storeName, number, fullName;
   final String? storePhone;
   final double percent, balance;
   final CardDesign design;
+
+  /// Səviyyə, möhür kartı, when the bonus burns (older servers: null).
+  final CardProgram? program;
+
+  /// "Dostunu dəvət et" link of the store, with this card as the inviter; null when the store has it off.
+  final String? inviteLink;
+}
+
+class CardProgram {
+  CardProgram(Map<String, dynamic> j)
+      : tierName = j['tierName'] as String?,
+        tierPercent = (j['tierPercent'] as num?)?.toDouble(),
+        nextTierName = j['nextTierName'] as String?,
+        toNextTier = (j['toNextTier'] as num?)?.toDouble(),
+        stamps = (j['stamps'] as num?)?.toInt() ?? 0,
+        stampGoal = (j['stampGoal'] as num?)?.toInt() ?? 0,
+        stampProductName = j['stampProductName'] as String?,
+        expiresOn = DateTime.tryParse('${j['expiresOn']}');
+
+  final String? tierName, nextTierName, stampProductName;
+  final double? tierPercent, toNextTier;
+  final int stamps, stampGoal;
+  final DateTime? expiresOn;
 }
 
 class BonusEntry {

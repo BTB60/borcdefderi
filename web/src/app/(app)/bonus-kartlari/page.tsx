@@ -11,6 +11,7 @@ import { waLink } from "@/lib/whatsapp";
 import { CardFace, printLoyaltyCard, type CardDesign } from "@/components/LoyaltyCard";
 import { CardDesigner } from "@/components/CardDesigner";
 import { BuyCardsModal, CardCreditBar, type CreditBalance } from "@/components/CardCredits";
+import { BonusRulesModal, BonusStats, ProgramChips, type CardProgram } from "@/components/bonus/BonusRules";
 
 type LoyaltyCard = {
   id: string; customerId: string; number: string; firstName: string; lastName: string; patronymic: string | null; fullName: string;
@@ -22,7 +23,7 @@ type Entry = { id: string; kind: string; amount: number; saleNumber: string | nu
 /** The customers' app (HesabPro Kart), built by CI as the kart-latest release. */
 const KART_APP_URL = "https://hesabpro.cloud/kart";
 
-const KIND: Record<string, string> = { EARN: "Yığıldı", USE: "Xərcləndi", ADJUST: "Əl ilə", REVERSE: "Qaytarma" };
+const KIND: Record<string, string> = { EARN: "Yığıldı", USE: "Xərcləndi", ADJUST: "Əl ilə", REVERSE: "Qaytarma", GIFT: "Hədiyyə", EXPIRE: "Yandı" };
 
 /** Bonus kartları: each card has its own bonus percent; the card number (barcode) is scanned at the till. */
 export default function LoyaltyCardsPage() {
@@ -40,6 +41,7 @@ export default function LoyaltyCardsPage() {
   const mayDesign = isOwner || can("TILL_SETTINGS");
   const [credits, setCredits] = useState<CreditBalance | null>(null);
   const [buying, setBuying] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const loadCredits = useCallback(() => { api<CreditBalance>("/api/card-credits").then(setCredits).catch(() => undefined); }, []);
   useEffect(() => { loadCredits(); }, [loadCredits]);
   useEffect(() => { api<{ card?: CardDesign }>("/api/settings/print-design").then((d) => setDesign(d.card ?? null)).catch(() => undefined); }, []);
@@ -58,12 +60,14 @@ export default function LoyaltyCardsPage() {
     <>
       <PageHeader title="Bonus kartları" subtitle="Hər müştəriyə öz faizi ilə bonus kartı. Kassada kartın barkodunu skan edin — bonus yığılır və xərclənir."
         actions={<div className="flex flex-wrap gap-2">
+          {isOwner && <Button variant="outline" onClick={() => setRulesOpen(true)}>⚙️ Bonus qaydaları</Button>}
           {mayDesign && <Button variant="outline" onClick={() => setDesigning(true)}>🎨 Kart dizaynı</Button>}
           <Button variant="gold" onClick={() => setEditing("new")}>+ Yeni kart</Button>
         </div>} />
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
       {notice && <div className="mb-4"><Alert kind="success">{notice}</Alert></div>}
       <CardCreditBar balance={credits} isOwner={isOwner} onBuy={() => setBuying(true)} />
+      {isOwner && <BonusStats />}
       <div className="mb-4 grid gap-3 sm:grid-cols-2">
         <StatCard label="Kartlar" value={String(cards?.length ?? 0)} hint={query ? "axtarışa görə" : "hamısı"} />
         <StatCard label="Kartlardakı bonus" value={formatMoney(total)} hint="müştərilərin xərcləyə biləcəyi" tone="emerald" />
@@ -96,6 +100,7 @@ export default function LoyaltyCardsPage() {
       {viewing && <CardDetail card={viewing} design={design} storeName={me?.storeName ?? ""} onClose={() => setViewing(null)} onEdit={() => { setEditing(viewing); setViewing(null); }} />}
       {buying && credits && <BuyCardsModal balance={credits} onClose={() => setBuying(false)}
         onSent={(r) => { setBuying(false); loadCredits(); setNotice(`Sorğu göndərildi: ${r.quantity} kart. Admin təsdiqləyən kimi balansınıza əlavə olunacaq`); }} />}
+      {rulesOpen && <BonusRulesModal onClose={() => setRulesOpen(false)} onSaved={(m) => setNotice(m)} />}
       {designing && <CardDesigner initial={design} store={me?.storeName ?? ""} onClose={() => setDesigning(false)}
         onSaved={(d) => { setDesign(d); setDesigning(false); setNotice("Kartın dizaynı yadda saxlanıldı"); }} />}
     </>
@@ -163,6 +168,7 @@ function CardModal({ card, onClose, onSaved }: { card: LoyaltyCard | null; onClo
 
 function CardDetail({ card, design, storeName, onClose, onEdit }: { card: LoyaltyCard; design: CardDesign | null; storeName: string; onClose: () => void; onEdit: () => void }) {
   const [entries, setEntries] = useState<Entry[] | null>(null);
+  const [program, setProgram] = useState<CardProgram | null>(null);
   const [data, setData] = useState<LoyaltyCard>(card);
   const [sms, setSms] = useState<{ busy?: boolean; ok?: string; error?: string }>({});
   async function sendSms() {
@@ -175,7 +181,8 @@ function CardDetail({ card, design, storeName, onClose, onEdit }: { card: Loyalt
     }
   }
   useEffect(() => {
-    api<{ card: LoyaltyCard; entries: Entry[] }>(`/api/loyalty-cards/${card.id}`).then((d) => { setData(d.card); setEntries(d.entries); }).catch(() => setEntries([]));
+    api<{ card: LoyaltyCard; entries: Entry[]; program?: CardProgram }>(`/api/loyalty-cards/${card.id}`)
+      .then((d) => { setData(d.card); setEntries(d.entries); setProgram(d.program ?? null); }).catch(() => setEntries([]));
   }, [card.id]);
   const share = waLink(data.phone, `Salam, ${data.firstName}! “${storeName}” bonus kartınız hazırdır.\nKart nömrəsi: ${data.number}\nFaiz: hər alışdan ${Number(data.percent)}% bonus.\nBalans: ${formatMoney(data.balance)}\nKassada kart nömrəsini və ya telefon nömrənizi deyin.\n\nBütün bonus kartlarınızı “HesabPro Kart” tətbiqində görün: ${KART_APP_URL}\nGiriş üçün aktivləşdirmə kodu: ${data.activationCode}`);
   return (
@@ -199,6 +206,7 @@ function CardDetail({ card, design, storeName, onClose, onEdit }: { card: Loyalt
               <div key={l as string} className="rounded-xl bg-slate-50 p-2"><p className="text-xs text-slate-500">{l}</p><p className="font-semibold tabular-nums">{formatMoney(v as number)}</p></div>
             ))}
           </div>
+          <ProgramChips p={program} />
           <p className="mb-1 text-xs text-slate-500">Telefon: {data.phone} · yaradılıb {formatDateTime(data.createdAt)}</p>
           <p className="mb-1 text-xs text-slate-600">
             “HesabPro Kart” tətbiqi üçün aktivləşdirmə kodu: <b className="font-mono tracking-widest text-navy-800">{data.activationCode}</b>

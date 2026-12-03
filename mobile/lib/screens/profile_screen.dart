@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../state/session.dart';
 import '../theme.dart';
 import '../phone.dart';
+import 'app_lock_settings.dart';
 import 'common.dart';
 
 /// Downloaded profile pictures by version, so every [UserAvatar] shares one download.
@@ -409,6 +410,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(height: 12),
                     FilledButton(onPressed: _savePin, child: Text(_hasPin! ? 'PIN-i dəyiş' : 'PIN təyin et')),
                   ]),
+                _section('Tətbiq kilidi', [const AppLockSettings()]),
                 _section('Şifrəni dəyiş', [
                   TextField(controller: _current, obscureText: true, decoration: const InputDecoration(labelText: 'Cari şifrə')),
                   const SizedBox(height: 12),

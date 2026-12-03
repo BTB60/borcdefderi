@@ -88,6 +88,10 @@ app:
     model: ${ASSISTANT_MODEL:claude-opus-5-5}
     # questions per store per day (cost guard)
     daily-limit: ${ASSISTANT_DAILY_LIMIT:50}
+  push:
+    # Push bildirişlər: the Firebase service account JSON (Firebase console → Project settings → Service accounts →
+    # Generate new private key), raw or base64. Empty = off; phones then check every ~15 minutes as before.
+    firebase-service-account: ${FIREBASE_SERVICE_ACCOUNT:}
   telegram:
     # Telegram bot for the owner's evening report (create it with @BotFather). Empty = the feature is off.
     bot-token: ${TELEGRAM_BOT_TOKEN:}

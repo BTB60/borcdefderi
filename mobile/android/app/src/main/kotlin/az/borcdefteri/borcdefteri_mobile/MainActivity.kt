@@ -5,7 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -14,7 +14,7 @@ import java.io.File
  * In-app updates ("Yenilə"): the Dart side downloads the new APK into cache/updates and asks Android to install
  * it over this one (same signing key, so nobody is logged out).
  */
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() { // local_auth (face / fingerprint) needs a FragmentActivity
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hesabpro/update").setMethodCallHandler { call, result ->

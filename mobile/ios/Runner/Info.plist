@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>HesabPro-nu Face ID ilə açmaq üçün</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Məhsul və profil şəklini qalereyadan seçmək üçün</string>
 	<key>NSCameraUsageDescription</key>

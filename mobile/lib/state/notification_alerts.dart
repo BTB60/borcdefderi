@@ -238,23 +238,29 @@ Future<List<AppNotification>> fetchNotifications(ApiClient api) async =>
 @pragma('vm:entry-point')
 void alertsBackgroundDispatcher() {
   Workmanager().executeTask((task, inputData) async {
-    try {
-      // The app checked moments ago (it is open): nothing to add.
-      if (await AlertChecker.checkedRecently()) return true;
-      final token = await SecureTokenStore().read();
-      if (token == null) return true; // signed out
-      final api = ApiClient(baseUrl: apiBaseUrl)..setToken(token);
-      final me = Me.fromJson(await api.get('/api/auth/me') as Map<String, dynamic>);
-      if (me.isPlatformAdmin) return true;
-      final plugin = FlutterLocalNotificationsPlugin();
-      if (!await AlertChecker.init(plugin)) return true;
-      final fresh = await AlertChecker.takeFresh(me.email, await fetchNotifications(api));
-      if (fresh.isNotEmpty) await AlertChecker.show(plugin, fresh);
-    } catch (_) {
-      // offline, server asleep or token expired: try again next time
-    }
+    // The app checked moments ago (it is open): nothing to add.
+    if (await AlertChecker.checkedRecently()) return true;
+    await backgroundAlertCheck();
     return true;
   });
+}
+
+/// Fetches the store's notifications and shows the new ones on the phone, without UI or Session. Used by the
+/// WorkManager check (every ~15 minutes) and by a push from the server (at once).
+Future<void> backgroundAlertCheck() async {
+  try {
+    final token = await SecureTokenStore().read();
+    if (token == null) return; // signed out
+    final api = ApiClient(baseUrl: apiBaseUrl)..setToken(token);
+    final me = Me.fromJson(await api.get('/api/auth/me') as Map<String, dynamic>);
+    if (me.isPlatformAdmin) return;
+    final plugin = FlutterLocalNotificationsPlugin();
+    if (!await AlertChecker.init(plugin)) return;
+    final fresh = await AlertChecker.takeFresh(me.email, await fetchNotifications(api));
+    if (fresh.isNotEmpty) await AlertChecker.show(plugin, fresh);
+  } catch (_) {
+    // offline, server asleep or token expired: try again next time
+  }
 }
 
 /// The phone side, shared by the running app and the background task.

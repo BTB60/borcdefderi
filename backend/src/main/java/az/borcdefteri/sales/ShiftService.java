@@ -42,11 +42,14 @@ public class ShiftService {
     private final JdbcClient jdbc;
     private final TenantService tenant;
     private final AuditService audit;
+    private final az.borcdefteri.notifications.NotificationService notifications;
 
-    public ShiftService(JdbcClient jdbc, TenantService tenant, AuditService audit) {
+    public ShiftService(JdbcClient jdbc, TenantService tenant, AuditService audit,
+                        az.borcdefteri.notifications.NotificationService notifications) {
         this.jdbc = jdbc;
         this.tenant = tenant;
         this.audit = audit;
+        this.notifications = notifications;
     }
 
     private CurrentMember requireSales() {
@@ -93,6 +96,13 @@ public class ShiftService {
                 .param("n", req.note() == null || req.note().isBlank() ? null : req.note().trim()).param("id", id).update();
         audit.log(m.storeId(), m.userId(), "SHIFT_CLOSED", "SHIFT", id.toString(),
                 "gözlənilən " + r.expectedCash() + ", sayılan " + counted + ", fərq " + diff + " AZN");
+        if (diff.signum() != 0) {
+            // the owner hears about a till that does not add up at once (also as a push)
+            String who = jdbc.sql("SELECT full_name FROM users WHERE id = :u").param("u", row[0]).query(String.class).single();
+            notifications.create(m.storeId(), "CASH_DIFFERENCE", "Kassa fərqi: " + (diff.signum() > 0 ? "artıq +" : "əskik −")
+                    + diff.abs().toPlainString() + " ₼", who + " növbəni bağladı: gözlənilən " + r.expectedCash() + " ₼, sayılan "
+                    + counted + " ₼.");
+        }
         return report(m.storeId(), id);
     }
 

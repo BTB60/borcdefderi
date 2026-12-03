@@ -82,3 +82,33 @@ flutter run --release --dart-define=API_URL=https://api.hesabpro.cloud
 flutter build ipa --release --dart-define=API_URL=https://api.hesabpro.cloud
 # sonra build/ios/archive/Runner.xcarchive-i Xcode Organizer-dən (və ya Transporter ilə) yükləyin
 ```
+
+## Push bildirişlər (Firebase)
+
+Firebase açarları olmadan tətbiq əvvəlki kimi işləyir: telefon bildirişləri təxminən 15 dəqiqədən bir yoxlayır.
+Açarlar əlavə olunanda server yeni bildirişdə telefonu **dərhal** oyadır (onlayn sifariş, ödəniş təsdiqi/rəddi,
+abunə xatırlatması, borc xatırlatması, dəstək cavabı, elan, kassa fərqi). Bildirişi tətbiq özü göstərir —
+HesabPro səsi, "Oxundu", eyni bildiriş iki dəfə gəlmir. Sahib hamısını, işçi yalnız onlayn sifariş və elanları alır.
+
+Bir dəfəlik quraşdırma:
+
+1. https://console.firebase.google.com → **Add project** (məs. `hesabpro`).
+2. Layihədə **Add app → Android**, package name: `az.borcdefteri.borcdefteri_mobile`.
+   `google-services.json` faylını yükləyin — repoya qoymayın, yalnız içindən 4 dəyər lazımdır:
+   - `FIREBASE_API_KEY` = `client[0].api_key[0].current_key`
+   - `FIREBASE_APP_ID` = `client[0].client_info.mobilesdk_app_id`
+   - `FIREBASE_SENDER_ID` = `project_info.project_number`
+   - `FIREBASE_PROJECT_ID` = `project_info.project_id`
+3. **Project settings → Service accounts → Generate new private key** — JSON faylı yüklənir.
+   Render-də backend servisinə env əlavə edin: `FIREBASE_SERVICE_ACCOUNT` = həmin JSON-un tam mətni
+   (və ya base64). Bu açar gizlidir — heç yerə paylaşmayın.
+4. APK-nı açarlarla yığın:
+
+```
+flutter build apk --release --dart-define=API_URL=https://api.hesabpro.cloud \
+  --dart-define=FIREBASE_API_KEY=... --dart-define=FIREBASE_APP_ID=... \
+  --dart-define=FIREBASE_SENDER_ID=... --dart-define=FIREBASE_PROJECT_ID=...
+```
+
+iOS üçün əlavə olaraq Firebase-də iOS tətbiqi və Apple Push (APNs) açarı lazımdır; iOS-da fon bildirişi Android
+qədər etibarlı deyil (sistem fon oyadılmasını məhdudlaşdırır).

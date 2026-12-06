@@ -24,7 +24,7 @@ export function dayEndHtml(s: Summary, cashiers: Cashier[], shifts: Shift[]): st
   const day = s.date.split("-").reverse().join(".");
   return `<!doctype html><html><head><meta charset="utf-8"><style>
     ${paperCss(d)}
-    h1 { font-size: 1.3em; text-align: center; margin: 0 } .c { text-align: center } .m { color: #333 } h2 { font-size: 1em; margin: 6px 0 2px }
+    h1 { font-size: 1.3em; text-align: center; margin: 0 } .c { text-align: center } .m { color: #000 } h2 { font-size: 1em; margin: 6px 0 2px }
     table { width: 100%; border-collapse: collapse } td { padding: 1px 0; vertical-align: top } .r { text-align: right; white-space: nowrap }
     hr { border: 0; border-top: 1px dashed #000; margin: 6px 0 } .b td { font-weight: 800; font-size: 1.1em }
   </style></head><body>

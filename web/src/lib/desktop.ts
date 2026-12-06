@@ -159,13 +159,17 @@ export function saveReceiptSettings(s: Partial<ReceiptSettings>) {
   } catch { /* storage full (big logo) or blocked */ }
 }
 
-/** Page CSS for the chosen paper width and text size. */
+/**
+ * Page CSS for the chosen paper width and text size. Thermal printers have no grey and lose thin strokes, so the
+ * text is semi-bold, pure black and a little larger than on screen.
+ */
 export function paperCss(d: ReceiptSettings = receiptSettings()): string {
-  const base = d.paper === "58" ? { s: 9.5, m: 10.5, l: 12 } : { s: 11, m: 12, l: 13.5 };
+  const base = d.paper === "58" ? { s: 10.5, m: 11.5, l: 13 } : { s: 12, m: 13, l: 15 };
   const size = base[d.fontSize] ?? base.m;
+  const ink = "color: #000; font-weight: 600; -webkit-print-color-adjust: exact; print-color-adjust: exact; text-rendering: geometricPrecision";
   return d.paper === "58"
-    ? `@page { size: 58mm auto; margin: 0 } body { width: 50mm; margin: 0 auto; padding: 3mm 0; font: ${size}px/1.3 'Segoe UI', Arial, sans-serif; color: #000 }`
-    : `@page { size: 80mm auto; margin: 0 } body { width: 72mm; margin: 0 auto; padding: 4mm 0; font: ${size}px/1.35 'Segoe UI', Arial, sans-serif; color: #000 }`;
+    ? `@page { size: 58mm auto; margin: 0 } body { width: 50mm; margin: 0 auto; padding: 3mm 0; font: 600 ${size}px/1.3 Arial, 'Segoe UI', sans-serif; ${ink} }`
+    : `@page { size: 80mm auto; margin: 0 } body { width: 72mm; margin: 0 auto; padding: 4mm 0; font: 600 ${size}px/1.35 Arial, 'Segoe UI', sans-serif; ${ink} }`;
 }
 
 /** A sale receipt as HTML in the store's design (the desktop app prints it silently). */
@@ -183,10 +187,10 @@ export function receiptHtml(sale: Sale, store: { name: string | null }, opts: { 
   const who = [d.showCashier && sale.createdByName ? `Kassir: ${esc(sale.createdByName)}` : "", d.showCustomer && sale.customerName ? `Müştəri: ${esc(sale.customerName)}` : ""].filter(Boolean);
   return `<!doctype html><html><head><meta charset="utf-8"><style>
     ${paperCss(d)}
-    h1 { font-size: 1.35em; margin: 0 0 2px } .h, h1, .logo { text-align: ${d.align} } .c { text-align: center } .m { color: #333 }
+    h1 { font-size: 1.35em; font-weight: 800; margin: 0 0 2px } .h, h1, .logo { text-align: ${d.align} } .c { text-align: center } .m { color: #000 }
     .logo img { max-width: 60%; max-height: 22mm; object-fit: contain; filter: grayscale(1) contrast(1.4) }
     table { width: 100%; border-collapse: collapse } td { padding: 1px 0; vertical-align: top } .r { text-align: right; white-space: nowrap }
-    hr { border: 0; border-top: 1px dashed #000; margin: 6px 0 } .big td { font-size: 1.25em; ${d.boldTotal ? "font-weight: 800" : "font-weight: 600"} }
+    hr { border: 0; border-top: 2px dashed #000; margin: 6px 0 } .big td { font-size: 1.3em; ${d.boldTotal ? "font-weight: 900" : "font-weight: 700"} }
   </style></head><body>
     ${d.logo ? `<div class="logo"><img src="${d.logo}" alt=""></div>` : ""}
     ${d.showStoreName ? `<h1>${esc(store.name ?? "HesabPro")}</h1>` : ""}

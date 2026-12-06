@@ -83,8 +83,11 @@ function ZReport({ r }: { r: ShiftReport }) {
   );
 }
 
-/** Bar above the till: open a shift with the drawer cash, see the running totals, close it with the counted cash. */
-export function ShiftBar() {
+/**
+ * Bar above the till: open a shift with the drawer cash, see the running totals, close it with the counted cash.
+ * `compact`: the same as small buttons for the dark header of the Windows kassa.
+ */
+export function ShiftBar({ compact = false }: { compact?: boolean } = {}) {
   const { me } = useAuth();
   const [shift, setShift] = useState<ShiftReport | null | undefined>(undefined);
   const [mode, setMode] = useState<"open" | "close" | "z" | null>(null);
@@ -98,6 +101,12 @@ export function ShiftBar() {
     api<ShiftReport | undefined>("/api/shifts/current").then((r) => setShift(r ?? null)).catch(() => setShift(null));
   }, []);
   useEffect(load, [load]);
+  // in the header the running totals stay fresh while the till sells
+  useEffect(() => {
+    if (!compact) return;
+    const t = setInterval(load, 30_000);
+    return () => clearInterval(t);
+  }, [compact, load]);
 
   async function submit() {
     setBusy(true);
@@ -125,9 +134,31 @@ export function ShiftBar() {
 
   if (shift === undefined) return null;
   const counted = num(cash);
+  const bar = compact ? (
+    <div className="flex items-center gap-2">
+      {shift ? (
+        <>
+          <button type="button" onClick={() => { load(); setClosed(shift); setMode("z"); }}
+            title={`Açılıb: ${formatDateTime(shift.openedAt)} · ${formatMoney(shift.salesTotal)} · kassada olmalı ${formatMoney(shift.expectedCash)} (X-hesabat)`}
+            className="hidden items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-medium text-emerald-300 transition hover:bg-emerald-400/25 2xl:inline-flex">
+            Növbə açıq · {shift.salesCount} satış
+          </button>
+          <button type="button" onClick={() => { setError(null); setCash(""); setMode("close"); }}
+            className="flex h-10 items-center whitespace-nowrap rounded-xl border border-white/15 px-3 text-sm text-white/80 transition hover:border-gold-500 hover:text-gold-400">
+            Növbəni bağla
+          </button>
+        </>
+      ) : (
+        <button type="button" onClick={() => { setError(null); setCash(""); setMode("open"); }}
+          className="flex h-10 items-center whitespace-nowrap rounded-xl bg-gold-500 px-4 text-sm font-semibold text-navy-900 transition hover:bg-gold-400">
+          Növbəni aç
+        </button>
+      )}
+    </div>
+  ) : null;
   return (
     <>
-      <div className={`mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-sm ring-1 ${shift ? "bg-emerald-50 ring-emerald-200" : "bg-amber-50 ring-amber-200"}`}>
+      {bar ?? <div className={`mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-sm ring-1 ${shift ? "bg-emerald-50 ring-emerald-200" : "bg-amber-50 ring-amber-200"}`}>
         {shift ? (
           <span className="text-emerald-900">
             <b>Növbə açıqdır</b> · {formatDateTime(shift.openedAt)} · {shift.salesCount} satış · {formatMoney(shift.salesTotal)} · kassada olmalı: <b>{formatMoney(shift.expectedCash)}</b>
@@ -141,7 +172,7 @@ export function ShiftBar() {
             {shift ? "Növbəni bağla" : "Növbəni aç"}
           </Button>
         </div>
-      </div>
+      </div>}
 
       {(mode === "open" || mode === "close") && (
         <Modal open title={mode === "open" ? "Növbəni aç" : "Növbəni bağla"} onClose={() => setMode(null)}

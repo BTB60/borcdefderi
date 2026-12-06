@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld("hesabDesktop", {
   setLabelPrinter: (name) => ipcRenderer.invoke("set-label-printer", name),
   printLabels: (job) => ipcRenderer.invoke("print-labels", job),
   installUpdate: () => ipcRenderer.invoke("install-update"),
+  checkUpdate: () => ipcRenderer.invoke("check-update"),
   scaleProtocols: () => ipcRenderer.invoke("scale-protocols"),
   scalePorts: () => ipcRenderer.invoke("scale-ports"),
   getScale: () => ipcRenderer.invoke("get-scale"),

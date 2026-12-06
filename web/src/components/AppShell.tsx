@@ -8,10 +8,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { ADMIN_GROUPS, SUPPORT_GROUPS, adminHref, adminTabFrom } from "@/lib/adminNav";
 import { desktop, type UpdateStatus } from "@/lib/desktop";
-import { PinPad } from "@/components/sales/PinPad";
-import { TillLock, lockNow } from "@/components/sales/TillLock";
+import { TillLock } from "@/components/sales/TillLock";
 import { bindThisTill, setTillSession, tillBinding, useTillView } from "@/lib/till";
-import { ShiftBar } from "@/components/sales/Shift";
 import { useAuth } from "@/lib/auth";
 import { api, endView, openProtected, viewMode } from "@/lib/api";
 import { JOB_TITLE_LABEL } from "@/lib/format";
@@ -150,11 +148,10 @@ function AdminNav({ pending, onExport, exporting, limited }: { pending: number; 
   );
 }
 
-/** Top bar of the Windows kassa: store, live clock, internet state, cashier and sign-out. */
-function KioskHeader({ store, name, role, onSignOut, onHome, onTill = false }: { store: string; name: string; role: string; onSignOut: () => void; onHome?: () => void; onTill?: boolean }) {
+/** Top bar of the Windows kassa: menu, store, view switch, live clock, app version, internet state and cashier. */
+function KioskHeader({ store, name, role, onHome, onTill = false }: { store: string; name: string; role: string; onHome?: () => void; onTill?: boolean }) {
   const [view, setView] = useTillView();
   const [now, setNow] = useState(() => new Date());
-  const [switching, setSwitching] = useState(false);
   const [online, setOnline] = useState(true);
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
@@ -177,25 +174,19 @@ function KioskHeader({ store, name, role, onSignOut, onHome, onTill = false }: {
     app.updateStatus().then(setUpdate).catch(() => undefined);
     return app.onUpdate(setUpdate);
   }, []);
-  // a new version of the site (the till's screens): the server's /build-id differs from the one this page was built with
-  const [siteUpdate, setSiteUpdate] = useState(false);
+  // "Versiya" button: shows the app version; lights up when a new version is downloading or ready, and on a
+  // click looks for one now (or installs the one that is ready)
+  const app = typeof window !== "undefined" ? desktop() : undefined;
+  const [checking, setChecking] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
-    const mine = process.env.NEXT_PUBLIC_BUILD_ID;
-    if (!mine) return;
-    const check = () => {
-      fetch("/build-id", { cache: "no-store" })
-        .then((r) => (r.ok ? r.text() : null))
-        .then((id) => { if (id && id.trim() && id.trim() !== mine) setSiteUpdate(true); })
-        .catch(() => undefined);
-    };
-    check();
-    const t = setInterval(check, 60_000);
-    window.addEventListener("focus", check);
-    return () => { clearInterval(t); window.removeEventListener("focus", check); };
-  }, []);
+    if (!note) return;
+    const t = setTimeout(() => setNote(null), 5000);
+    return () => clearTimeout(t);
+  }, [note]);
   const appReady = update?.state === "ready";
-  const fresh = appReady || siteUpdate;
-  function refreshApp() {
+  const fresh = appReady || update?.state === "downloading";
+  async function versionClick() {
     if (appReady && update) {
       if (!window.confirm(`Yeni versiya ${update.version ?? ""} quraşdırılsın? Proqram bağlanıb yenidən açılacaq. Açıq çek varsa, əvvəlcə onu bitirin.`)) return;
       // older app versions install silently and do not say anything: show it here first
@@ -203,8 +194,15 @@ function KioskHeader({ store, name, role, onSignOut, onHome, onTill = false }: {
       setTimeout(() => { void desktop()?.installUpdate?.(); }, 1500);
       return;
     }
-    if (!window.confirm("Tətbiq yenilənsin? Açıq çek varsa, əvvəlcə onu bitirin.")) return;
-    window.location.reload();
+    if (update?.state === "downloading") { setNote(`Yeni versiya yüklənir${update.percent ? ` (${update.percent}%)` : ""}, hazır olanda düymə işıqlanacaq`); return; }
+    if (!app?.checkUpdate) { setNote("Proqram yeni versiyanı özü yoxlayır və yükləyir"); return; }
+    setChecking(true);
+    try {
+      const r = await app.checkUpdate();
+      setNote(r.error ? r.error : r.available ? `Yeni versiya v${r.version} tapıldı, yüklənir` : `Son versiyadır (v${r.current})`);
+    } finally {
+      setChecking(false);
+    }
   }
   const initials = name.split(" ").map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
   return (
@@ -236,63 +234,48 @@ function KioskHeader({ store, name, role, onSignOut, onHome, onTill = false }: {
         <p className="mt-1 text-[11px] text-white/55">{date}</p>
       </div>
       <div className="flex min-w-0 items-center gap-2">
-        {update?.state === "downloading" && (
-          <span className="hidden items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs text-white/80 sm:inline-flex" title="Yeni versiya yüklənir">
-            <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-gold-400" />
-            Yeniləmə yüklənir{update.percent ? ` ${update.percent}%` : "…"}
-          </span>
-        )}
-        {update?.state === "installing" && (
+        {update?.state === "installing" ? (
           <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-gold-500 px-4 py-2 text-sm font-semibold text-navy-900"
             title="Proqram bağlanıb yeni versiya quraşdırılacaq və özü yenidən açılacaq">
             <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-navy-900/30 border-t-navy-900" />
             Yenilənir…<span className="hidden xl:inline">&nbsp;proqram bağlanıb yenidən açılacaq</span>
           </span>
-        )}
-        {update?.state !== "installing" && (
-          <button type="button" onClick={refreshApp}
-            title={appReady ? `Yeni versiya ${update?.version ?? ""} hazırdır, quraşdırmaq üçün basın` : siteUpdate ? "Yeni versiya var, yeniləmək üçün basın" : "Tətbiqi yenilə"}
-            aria-label={fresh ? "Yeni versiya var, tətbiqi yenilə" : "Tətbiqi yenilə"}
-            className={cx("relative flex h-10 items-center gap-2 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400",
-              fresh ? "bg-gold-500 text-navy-900 shadow-[0_0_18px_rgba(214,173,96,0.75)] hover:bg-gold-400" : "border border-white/15 text-white/80 hover:border-gold-500 hover:text-gold-400")}>
-            {fresh && (
-              <span className="absolute -right-1 -top-1 flex h-3 w-3">
-                <span className="absolute inline-flex h-full w-full rounded-full bg-gold-300 opacity-75 motion-safe:animate-ping" />
-                <span className="relative inline-flex h-3 w-3 rounded-full bg-white ring-2 ring-gold-500" />
-              </span>
+        ) : (
+          <div className="relative">
+            <button type="button" onClick={() => void versionClick()} disabled={checking}
+              title={appReady ? `Yeni versiya v${update?.version ?? ""} hazırdır, quraşdırmaq üçün basın` : "Yeni versiyanı yoxla"}
+              aria-label={appReady ? "Yeni versiya hazırdır, quraşdır" : "Yeni versiyanı yoxla"}
+              className={cx("relative flex h-10 items-center gap-2 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400 disabled:opacity-70",
+                appReady ? "bg-gold-500 text-navy-900 shadow-[0_0_18px_rgba(214,173,96,0.75)] hover:bg-gold-400"
+                  : fresh ? "border border-gold-500/70 text-gold-300" : "border border-white/15 text-white/80 hover:border-gold-500 hover:text-gold-400")}>
+              {fresh && (
+                <span className="absolute -right-1 -top-1 flex h-3 w-3">
+                  <span className="absolute inline-flex h-full w-full rounded-full bg-gold-300 opacity-75 motion-safe:animate-ping" />
+                  <span className="relative inline-flex h-3 w-3 rounded-full bg-white ring-2 ring-gold-500" />
+                </span>
+              )}
+              <svg viewBox="0 0 24 24" className={cx("h-4 w-4", (checking || update?.state === "downloading") && "motion-safe:animate-spin")} fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5" /></svg>
+              {appReady ? `Yenilə v${update?.version ?? ""}`
+                : update?.state === "downloading" ? `Yüklənir${update.percent ? ` ${update.percent}%` : "…"}`
+                : checking ? "Yoxlanılır…" : `v${app?.version ?? ""}`}
+            </button>
+            {note && (
+              <p role="status" className="absolute right-0 top-12 z-50 w-max max-w-xs rounded-xl bg-white px-3 py-2 text-sm font-medium text-navy-800 shadow-xl ring-1 ring-slate-200">{note}</p>
             )}
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5" /></svg>
-            <span className={fresh ? "" : "hidden 2xl:inline"}>{fresh ? (appReady && update?.version ? `Yenilə (v${update.version})` : "Yenilə") : "Yenilə"}</span>
-          </button>
+          </div>
         )}
         <span className={cx("hidden items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium sm:inline-flex",
           online ? "bg-emerald-400/15 text-emerald-300" : "bg-rose-500/20 text-rose-200")}>
           <span className={cx("h-2 w-2 rounded-full", online ? "bg-emerald-400" : "animate-pulse bg-rose-400")} />
           {online ? "Onlayn" : "İnternet yoxdur — satış yadda saxlanır"}
         </span>
-        <ShiftBar compact />
-        <div title={`${name} · ${role}`} className="flex items-center gap-2.5 rounded-xl bg-white/5 p-1 ring-1 ring-white/10 2xl:pr-3">
+        <div title={`${name} · ${role}`} className="flex items-center gap-2.5 rounded-xl bg-white/5 p-1 pr-3 ring-1 ring-white/10">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gold-500 text-xs font-bold text-navy-900">{initials || "K"}</span>
-          <span className="hidden leading-tight 2xl:block">
-            <span className="block text-sm font-medium">{name}</span>
+          <span className="hidden leading-tight lg:block">
+            <span className="block max-w-[180px] truncate text-sm font-medium">{name}</span>
             <span className="block text-[11px] text-white/55">{role}</span>
           </span>
         </div>
-        <button onClick={() => setSwitching(true)} title="Başqa kassir PIN ilə keçsin"
-          className="flex h-10 items-center gap-2 rounded-xl border border-white/15 px-3 text-sm text-white/80 transition hover:border-gold-500 hover:text-gold-400">
-          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path d="M16 3h5v5M21 3l-7 7M8 21H3v-5M3 21l7-7" /></svg>
-          <span className="hidden 2xl:inline">Kassir dəyiş</span>
-        </button>
-        <button onClick={lockNow} title="Ekranı kilidlə (PIN ilə açılır)" aria-label="Ekranı kilidlə"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 text-white/80 transition hover:border-gold-500 hover:text-gold-400">
-          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path d="M6 11h12v10H6V11Zm3 0V8a3 3 0 0 1 6 0v3" /></svg>
-        </button>
-        {switching && <PinPad title="Kassir dəyiş" subtitle="Növbəti kassir PIN-ini yazsın" onDone={() => setSwitching(false)} onCancel={() => setSwitching(false)} />}
-        <button onClick={onSignOut} title="Çıxış" aria-label="Çıxış"
-          className="flex h-10 items-center gap-2 rounded-xl border border-white/15 px-3 text-sm text-white/80 transition hover:border-gold-500 hover:text-gold-400">
-          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" /></svg>
-          <span className="hidden 2xl:inline">Çıxış</span>
-        </button>
       </div>
     </header>
   );
@@ -392,7 +375,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     // HesabPro Kassa (Windows): one full-screen till, no page scroll; the till panels scroll inside
     return (
       <div className="flex h-screen flex-col overflow-hidden bg-[#EEF1F7]">
-        <KioskHeader store={me?.storeName ?? ""} name={me?.fullName ?? ""} role={roleLabel} onSignOut={signOut}
+        <KioskHeader store={me?.storeName ?? ""} name={me?.fullName ?? ""} role={roleLabel}
           onHome={pathname === "/kassa-menyu" ? undefined : () => router.push("/kassa-menyu")}
           onTill={pathname === "/satis"} />
         <TillLock />

@@ -690,7 +690,8 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
         return;
       }
       if (e.key === "F1") { e.preventDefault(); setShowKeys((v) => !v); }
-      else if (e.key === "F2") { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); }
+      // F2: the product list opens under the barcode field (Cədvəl view), the same as the "Məhsul" key
+      else if (e.key === "F2") { e.preventDefault(); setBrowse(true); searchRef.current?.focus(); searchRef.current?.select(); }
       else if (e.key === "F3") { e.preventDefault(); if (!st.payOpen) parkRef.current(); }
       else if (e.key === "F4") { e.preventDefault(); if (!st.payOpen) openPay("card"); }
       else if (e.key === "F6") { e.preventDefault(); discountRef.current?.focus(); discountRef.current?.select(); }
@@ -704,7 +705,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
         if (st.payOpen) void submitRef.current();
         else openPay();
       }
-      else if (e.key === "Escape" && document.activeElement === searchRef.current) setSearch("");
+      else if (e.key === "Escape" && document.activeElement === searchRef.current) { setSearch(""); setBrowse(false); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -795,7 +796,8 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
             <input ref={searchRef} autoFocus value={search}
               onChange={(e) => { setSearch(e.target.value); setError(null); }}
               onFocus={() => search.trim() && setBrowse(true)}
-              onBlur={() => setTimeout(() => setBrowse(false), 150)}
+              // closes only when the focus really left the field (the "Məhsul" key and F2 bring it straight back)
+              onBlur={() => setTimeout(() => { if (document.activeElement !== searchRef.current) setBrowse(false); }, 150)}
               placeholder="Barkodu oxudun və ya məhsul adı yazın"
               aria-label="Barkod və ya məhsul"
               className="h-11 w-full rounded-xl border-2 border-navy-800/15 bg-white px-3 text-base text-navy-800 outline-none focus:border-gold-500" />

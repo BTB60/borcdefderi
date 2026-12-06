@@ -6,6 +6,7 @@ import az.borcdefteri.tenant.CurrentMember;
 import az.borcdefteri.tenant.TenantService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
@@ -15,6 +16,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,6 +39,13 @@ public class PinService {
                          @NotBlank @Size(max = 72) String currentPassword) {}
 
     public record PinLogin(@NotBlank @Pattern(regexp = "\\d{4,6}", message = "PIN 4-6 rəqəm olmalıdır") String pin) {}
+
+    public record BindTill(@Size(max = 80) String name) {}
+
+    public record BoundTill(UUID deviceId, String secret, String storeName) {}
+
+    public record TillPinLogin(@NotNull UUID deviceId, @NotBlank @Size(max = 100) String secret,
+                               @NotBlank @Pattern(regexp = "\\d{4,6}", message = "PIN 4-6 rəqəm olmalıdır") String pin) {}
 
     private record Member(UUID userId, String pinHash) {}
 
@@ -99,19 +113,89 @@ public class PinService {
     @Transactional(noRollbackFor = ApiException.class)
     public AuthResponse switchByPin(@Valid @RequestBody PinLogin in) {
         CurrentMember m = tenant.requireMember();
+        return byPin(m.storeId(), m.userId(), in.pin());
+    }
+
+    /**
+     * Binds this computer to the signed-in person's store as a till (HesabPro Kassa). Returns a secret the till
+     * keeps; with it cashiers sign in by PIN only, even after the session ran out.
+     */
+    @PostMapping("/api/till/devices")
+    @Transactional
+    public BoundTill bindTill(@Valid @RequestBody(required = false) BindTill in) {
+        CurrentMember m = tenant.requireMember();
+        byte[] raw = new byte[32];
+        RANDOM.nextBytes(raw);
+        String secret = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+        UUID id = UUID.randomUUID();
+        String name = in == null || in.name() == null || in.name().isBlank() ? "Kassa" : in.name().trim();
+        jdbc.sql("""
+                INSERT INTO till_devices (id, store_id, name, secret_hash, created_by) VALUES (:id, :s, :n, :h, :u)
+                """).param("id", id).param("s", m.storeId()).param("n", name).param("h", sha256(secret)).param("u", m.userId()).update();
+        audit.log(m.storeId(), m.userId(), "TILL_BOUND", "TILL", id.toString(), "Kompüter kassa kimi qoşuldu: " + name);
+        return new BoundTill(id, secret, m.storeName());
+    }
+
+    public record TillDevice(UUID id, String name, java.time.OffsetDateTime createdAt, java.time.OffsetDateTime lastUsedAt) {}
+
+    /** The owner sees the computers bound as tills, and can unbind one (e.g. a lost or sold computer). */
+    @GetMapping("/api/till/devices")
+    public List<TillDevice> tills() {
+        CurrentMember m = tenant.requireOwner();
+        return jdbc.sql("""
+                SELECT id, name, created_at, last_used_at FROM till_devices WHERE store_id = :s AND revoked_at IS NULL
+                ORDER BY created_at DESC
+                """).param("s", m.storeId()).query(TillDevice.class).list();
+    }
+
+    @DeleteMapping("/api/till/devices/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void unbindTill(@PathVariable UUID id) {
+        CurrentMember m = tenant.requireOwner();
+        int n = jdbc.sql("UPDATE till_devices SET revoked_at = now() WHERE id = :id AND store_id = :s AND revoked_at IS NULL")
+                .param("id", id).param("s", m.storeId()).update();
+        if (n == 0) throw ApiException.notFound("Kassa tapılmadı");
+        audit.log(m.storeId(), m.userId(), "TILL_UNBOUND", "TILL", id.toString(), "Kassa ayrıldı");
+    }
+
+    /** A bound till: the cashier with this PIN signs in (no e-mail and password). Public, rate-limited. */
+    @PostMapping("/api/auth/till-pin")
+    @Transactional(noRollbackFor = ApiException.class)
+    public AuthResponse tillPinLogin(@Valid @RequestBody TillPinLogin in) {
+        UUID storeId = jdbc.sql("""
+                SELECT store_id FROM till_devices WHERE id = :id AND secret_hash = :h AND revoked_at IS NULL
+                """).param("id", in.deviceId()).param("h", sha256(in.secret())).query(UUID.class).optional()
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "TILL_UNKNOWN",
+                        "Bu kompüter kassa kimi tanınmır — e-poçt və şifrə ilə bir dəfə daxil olun"));
+        jdbc.sql("UPDATE till_devices SET last_used_at = now() WHERE id = :id").param("id", in.deviceId()).update();
+        return byPin(storeId, null, in.pin());
+    }
+
+    private AuthResponse byPin(UUID storeId, UUID actor, String pin) {
         long wrong = jdbc.sql("""
                 SELECT COUNT(*) FROM audit_logs WHERE store_id = :s AND action = 'PIN_FAILED' AND created_at > now() - interval '10 minutes'
-                """).param("s", m.storeId()).query(Long.class).single();
+                """).param("s", storeId).query(Long.class).single();
         if (wrong >= 10) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "PIN_LOCKED", "Çox səhv PIN yazılıb — 10 dəqiqə sonra yenidən cəhd edin");
         }
-        for (Member c : members(m.storeId())) {
-            if (encoder.matches(in.pin(), c.pinHash())) {
-                audit.log(m.storeId(), c.userId(), "PIN_SWITCH", "USER", c.userId().toString(), "Kassaya PIN ilə keçid");
+        for (Member c : members(storeId)) {
+            if (encoder.matches(pin, c.pinHash())) {
+                audit.log(storeId, c.userId(), "PIN_SWITCH", "USER", c.userId().toString(), "Kassaya PIN ilə keçid");
                 return auth.issueFor(c.userId());
             }
         }
-        audit.log(m.storeId(), m.userId(), "PIN_FAILED", "USER", m.userId().toString(), "Səhv kassa PIN-i");
+        audit.log(storeId, actor, "PIN_FAILED", "USER", actor == null ? null : actor.toString(), "Səhv kassa PIN-i");
         throw ApiException.badRequest("WRONG_PIN", "PIN yanlışdır");
+    }
+
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private static String sha256(String s) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

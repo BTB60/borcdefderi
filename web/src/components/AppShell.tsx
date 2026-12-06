@@ -10,6 +10,7 @@ import { ADMIN_GROUPS, SUPPORT_GROUPS, adminHref, adminTabFrom } from "@/lib/adm
 import { desktop, type UpdateStatus } from "@/lib/desktop";
 import { PinPad } from "@/components/sales/PinPad";
 import { TillLock, lockNow } from "@/components/sales/TillLock";
+import { bindThisTill, setTillSession, tillBinding } from "@/lib/till";
 import { useAuth } from "@/lib/auth";
 import { api, endView, openProtected, viewMode } from "@/lib/api";
 import { JOB_TITLE_LABEL } from "@/lib/format";
@@ -149,7 +150,7 @@ function AdminNav({ pending, onExport, exporting, limited }: { pending: number; 
 }
 
 /** Top bar of the Windows kassa: store, live clock, internet state, cashier and sign-out. */
-function KioskHeader({ store, name, role, onSignOut }: { store: string; name: string; role: string; onSignOut: () => void }) {
+function KioskHeader({ store, name, role, onSignOut, onHome }: { store: string; name: string; role: string; onSignOut: () => void; onHome?: () => void }) {
   const [now, setNow] = useState(() => new Date());
   const [switching, setSwitching] = useState(false);
   const [online, setOnline] = useState(true);
@@ -178,6 +179,13 @@ function KioskHeader({ store, name, role, onSignOut }: { store: string; name: st
   return (
     <header className="relative flex h-16 shrink-0 items-center justify-between gap-4 bg-gradient-to-r from-navy-900 via-navy-800 to-navy-700 px-5 text-white shadow-lg">
       <div className="flex min-w-0 items-center gap-3">
+        {onHome && (
+          <button onClick={onHome} title="Əsas menyu" aria-label="Əsas menyu"
+            className="flex h-10 items-center gap-2 rounded-xl border border-white/15 px-3 text-sm text-white/80 transition hover:border-gold-500 hover:text-gold-400">
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path d="M3 11 12 4l9 7M5 10v10h5v-6h4v6h5V10" /></svg>
+            <span className="hidden lg:inline">Menyu</span>
+          </button>
+        )}
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow"><Image src="/logo-mark.png" alt="" width={48} height={48} className="h-full w-full object-contain" /></div>
         <div className="min-w-0">
           <p className="font-serif text-lg font-semibold leading-tight">HesabPro <span className="text-gold-400">Kassa</span></p>
@@ -307,9 +315,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   // HesabPro Kassa (Windows app): only the till, full screen, no menu
   const kiosk = typeof window !== "undefined" && !!window.hesabDesktop;
+  const kioskPage = pathname === "/satis" || pathname === "/kassa-menyu";
   useEffect(() => {
-    if (kiosk && pathname !== "/satis") router.replace("/satis");
-  }, [kiosk, pathname, router]);
+    if (kiosk && !kioskPage) router.replace("/kassa-menyu");
+  }, [kiosk, kioskPage, router]);
+  // a till that was signed in before PIN sign-in existed: bind it now, so its next start asks for a PIN
+  useEffect(() => {
+    if (!kiosk || !me?.storeId || isSuperAdmin || tillBinding()) return;
+    setTillSession(true);
+    void bindThisTill().catch(() => undefined);
+  }, [kiosk, me?.storeId, isSuperAdmin]);
 
   const subscription = me?.subscription;
   const roleLabel = isSupportAdmin ? "Köməkçi admin" : isSuperAdmin ? "Platforma administratoru" : isOwner ? "Mağaza sahibi" : me?.jobTitle ? JOB_TITLE_LABEL[me.jobTitle] : "İşçi";
@@ -318,9 +333,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     // HesabPro Kassa (Windows): one full-screen till, no page scroll; the till panels scroll inside
     return (
       <div className="flex h-screen flex-col overflow-hidden bg-[#EEF1F7]">
-        <KioskHeader store={me?.storeName ?? ""} name={me?.fullName ?? ""} role={roleLabel} onSignOut={signOut} />
+        <KioskHeader store={me?.storeName ?? ""} name={me?.fullName ?? ""} role={roleLabel} onSignOut={signOut}
+          onHome={pathname === "/kassa-menyu" ? undefined : () => router.push("/kassa-menyu")} />
         <TillLock />
-        <main className="min-h-0 flex-1 p-3 [&>*]:h-full">{pathname === "/satis" ? children : null}</main>
+        <main className="min-h-0 flex-1 p-3 [&>*]:h-full">{kioskPage ? children : null}</main>
       </div>
     );
   }

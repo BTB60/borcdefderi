@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, getToken, setToken } from "./api";
 import type { AuthResponse, Me, Permission } from "./types";
+import { setTillSession, tillBinding } from "./till";
 
 // the desktop till remembers who is signed in, so it opens (and sells) without internet too
 const ME_CACHE = "hp_me_cache";
@@ -74,7 +75,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     rememberMe(null);
     setMe(null);
-    window.location.href = "/login";
+    // the Windows till stays bound to the store: the next cashier comes in with their PIN
+    setTillSession(false);
+    window.location.href = isDesktop() && tillBinding() ? "/kassa-giris" : "/login";
   }, []);
 
   const value = useMemo<AuthContextValue>(() => {

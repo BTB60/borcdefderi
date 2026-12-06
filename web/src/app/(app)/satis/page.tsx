@@ -23,7 +23,13 @@ const num = (s: string) => (s.trim() === "" ? 0 : Number(s.replace(",", ".")));
 
 /** Satış: the point-of-sale terminal and the sales list with receipt, returns and cancel. */
 export default function SalesPage() {
-  const [tab, setTab] = useState<"new" | "list" | "shifts" | "settings">("new");
+  // the Windows kassa's home menu opens a tab directly (?tab=list / shifts / settings)
+  const askedTab = useSearchParams().get("tab");
+  const [tab, setTab] = useState<"new" | "list" | "shifts" | "settings">(
+    askedTab === "list" || askedTab === "shifts" || askedTab === "settings" ? askedTab : "new");
+  useEffect(() => {
+    if (askedTab === "list" || askedTab === "shifts" || askedTab === "settings") setTab(askedTab);
+  }, [askedTab]);
   // the Windows kassa app: one screen, the till fills it
   const [kiosk, setKiosk] = useState(false);
   const [dayEnd, setDayEnd] = useState(false);

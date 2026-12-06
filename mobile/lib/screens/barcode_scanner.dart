@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../api/api_client.dart';
+import '../state/barcode.dart';
 import '../state/session.dart';
 
 /// Opens the camera and returns the first barcode read, or null if the user closes it.
@@ -47,7 +48,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
 
   Future<void> _detect(BarcodeCapture capture) async {
     if (_handling || _done) return;
-    final code = capture.barcodes.map((b) => b.rawValue?.trim()).firstWhere((v) => v != null && v.isNotEmpty, orElse: () => null);
+    final code = capture.barcodes.map((b) => b.rawValue == null ? null : cleanBarcode(b.rawValue!)).firstWhere((v) => v != null && v.isNotEmpty, orElse: () => null);
     if (code == null) return;
     // The camera reads the same label many times per second: ignore repeats for a moment.
     final now = DateTime.now();

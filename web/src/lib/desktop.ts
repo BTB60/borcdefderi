@@ -12,6 +12,12 @@ export interface DesktopBridge {
   /** Prints receipt HTML straight to the chosen printer, with no dialog. */
   printHtml(html: string): Promise<boolean>;
   getPrinters(): Promise<{ name: string; isDefault: boolean }[]>;
+  /**
+   * How receipts reach the printer (missing in older app versions): "driver" = through the Windows driver,
+   * "escpos" = as a picture straight to the ESC/POS printer (for drivers that print blank or cut receipts).
+   */
+  getPrintMode?(): Promise<PrintMode>;
+  setPrintMode?(mode: PrintMode): Promise<PrintMode>;
   getPrinter(): Promise<string | null>;
   setPrinter(name: string | null): Promise<void>;
   /** Keeps a sale made without internet; the app sends it by itself when the server is reachable again. */
@@ -44,6 +50,8 @@ export interface DesktopBridge {
   scaleWeight?(): Promise<ScaleReading | null>;
   onScale?(cb: (r: ScaleReading) => void): () => void;
 }
+
+export type PrintMode = "driver" | "escpos";
 
 export type ScaleProtocol = { id: string; label: string; baud: number; format: string };
 export type ScaleConfig = { port: string; protocol: string; baud: number; format: string; unit: "auto" | "kg" | "g" | "lb"; command: string };
@@ -93,7 +101,9 @@ export async function printOnTill(app: DesktopBridge, html: string): Promise<str
   const problem = await printerProblem(app);
   if (problem) return problem;
   const ok = await app.printHtml(html).catch(() => false);
-  return ok ? null : "Printer cavab vermədi. Printerin yanılı olduğunu, kağızın və kabelin yerində olduğunu yoxlayın.";
+  if (ok) return null;
+  return "Printer cavab vermədi. Printerin yanılı olduğunu, kağızın və kabelin yerində olduğunu yoxlayın."
+    + (app.setPrintMode ? " Kağız boş və ya yarımçıq çıxırsa: Kassa → Parametrlər → Çek printeri → “Çap üsulu” bölməsində digər üsulu seçin." : "");
 }
 
 /** True when the request never reached the server (no internet / server asleep), not when it answered with an error. */

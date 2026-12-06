@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { Alert, Button, Modal, cx } from "@/components/ui";
 import { API_URL, ApiError, api, getToken, openProtected } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { cleanCode, sameBarcode } from "@/lib/barcode";
 import { desktop, isNetworkError, printOnTill, receiptHtml, receiptSettings, saveReceiptSettings } from "@/lib/desktop";
 import { formatMoney } from "@/lib/format";
 import { waLink } from "@/lib/whatsapp";
@@ -361,9 +362,10 @@ Təşəkkür edirik!`;
   // Enter: exact barcode / code (scanner) adds at once; otherwise the only match
   async function onSearchEnter(e: FormEvent) {
     e.preventDefault();
-    const q = search.trim();
+    const q = cleanCode(search);
     if (!q) return;
-    const exact = (products ?? []).find((p) => p.barcode === q || p.code.toLowerCase() === q.toLowerCase());
+    const exact = (products ?? []).find((p) => p.barcode === q || p.code.toLowerCase() === q.toLowerCase())
+      ?? (products ?? []).find((p) => sameBarcode(p.barcode, q));
     if (exact) { pick(exact); setSearch(""); return; }
     // a bonus card (the customer's code, e.g. HP-000123) or the customer's phone picks the customer
     const digits = q.replace(/\D/g, "");
@@ -650,6 +652,16 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
       }
       const t = e.target as HTMLElement | null;
       const typing = !!t && (t.tagName === "TEXTAREA" || t.tagName === "SELECT" || (t.tagName === "INPUT" && t !== searchRef.current));
+      // A barcode scanner types like a keyboard and ends with Enter. When no text field has the focus (after a tap
+      // on a product, a button, a checkbox), its characters go to the search box, so the scan still finds the product.
+      const textField = !!t && (t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable
+        || (t.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "range", "color", "file"].includes((t as HTMLInputElement).type)));
+      if (!textField && e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.altKey && !e.metaKey
+          && !st.payOpen && !document.querySelector('[role="dialog"]') && searchRef.current) {
+        searchRef.current.focus();
+        searchRef.current.select(); // the scan replaces whatever was left in the box
+        return; // the key itself lands in the search box
+      }
       // Boşluq: open the payment (from the empty search box or anywhere outside a text field); in the payment
       // window Boşluq completes the sale (handled there)
       if (e.key === " " && !st.payOpen && !typing && !(t instanceof HTMLButtonElement)

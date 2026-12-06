@@ -4,6 +4,8 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("hesabDesktop", {
   version: ipcRenderer.sendSync("app-version"),
   printHtml: (html) => ipcRenderer.invoke("print-html", html),
+  getPrintMode: () => ipcRenderer.invoke("get-print-mode"),
+  setPrintMode: (mode) => ipcRenderer.invoke("set-print-mode", mode),
   getPrinters: () => ipcRenderer.invoke("get-printers"),
   getPrinter: () => ipcRenderer.invoke("get-printer"),
   setPrinter: (name) => ipcRenderer.invoke("set-printer", name),

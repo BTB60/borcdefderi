@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api_client.dart';
+import 'barcode.dart';
 import 'session.dart';
 
 /// Sales without internet. The product list is kept on the phone; a sale made while the server can't be reached
@@ -139,7 +140,8 @@ class OfflineSales extends ChangeNotifier {
   }
 
   Future<Map<String, dynamic>?> byCode(String code) async =>
-      (await cachedProducts()).where((p) => p['barcode'] == code || p['code'] == code).firstOrNull;
+      (await cachedProducts()).where((p) => p['barcode'] == code || p['code'] == code).firstOrNull ??
+      (await cachedProducts()).where((p) => sameBarcode(p['barcode'], code)).firstOrNull;
 
   @override
   void dispose() {

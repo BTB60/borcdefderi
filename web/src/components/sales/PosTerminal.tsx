@@ -245,6 +245,10 @@ export function PosTerminal({ onSold, fill = false, scanner = false }: {
   const { me, isOwner, can } = useAuth();
   // a cashier may raise or lower a line's price only with the owner's permission (the owner always may)
   const mayPrice = can("TILL_LINE_EDIT");
+  // discounts (a product's line or the whole receipt) also need the owner's permission; the customer's own
+  // standing discount (from their card) is applied for everyone
+  const mayDiscount = can("TILL_DISCOUNT");
+  const noDiscount = "Endirim etmək üçün mağaza sahibinin icazəsi lazımdır";
   const mayConfigure = isOwner || can("TILL_SETTINGS");
   const app = desktop();
   const [pending, setPending] = useState(0);
@@ -429,7 +433,12 @@ Təşəkkür edirik!`;
   }
 
   /* ---------- totals ---------- */
-  const lines = cart.map((l) => ({ ...l, total: r2(Math.max(0, num(l.quantity) * num(l.price) - num(l.discount))) }));
+  const lines = cart.map((l) => {
+    const gross = num(l.quantity) * num(l.price);
+    const d = l.discount.trim();
+    const disc = r2(Math.min(gross, d.endsWith("%") ? (gross * Math.min(100, num(d.slice(0, -1)))) / 100 : num(d)));
+    return { ...l, disc, total: r2(Math.max(0, gross - disc)) };
+  });
   const subtotal = r2(lines.reduce((s, l) => s + l.total, 0));
   const discountAmount = r2(Math.min(subtotal, percent ? (subtotal * Math.min(100, num(discount))) / 100 : num(discount)));
   // the bonus is spent without an SMS code, also for a card found by phone (the code is only for activating the card)
@@ -582,7 +591,7 @@ Təşəkkür edirik!`;
     setBusy(true);
     setError(null);
     const payload = {
-          items: lines.map((l) => ({ productId: l.freeOf ?? l.product.id, quantity: l.quantity, unitPrice: l.price, discount: l.discount || null,
+          items: lines.map((l) => ({ productId: l.freeOf ?? l.product.id, quantity: l.quantity, unitPrice: l.price, discount: l.disc > 0 ? l.disc.toFixed(2) : null,
             name: l.freeOf ? l.product.name : undefined, serials: l.serials?.length ? l.serials : undefined })),
           customerId: customer?.id ?? null,
           discount: discountAmount > 0 ? discountAmount.toFixed(2) : null,
@@ -610,7 +619,7 @@ Təşəkkür edirik!`;
           returnedAmount: 0, costTotal: 0, debtId: null, soldOn: "", note: note || null, createdByName: me?.fullName ?? "",
           createdAt: new Date().toISOString(), returns: [], createdBy: null, priceLevel: level, bonusUsed: bonusAmount,
           items: lines.map((l) => ({ id: l.product.id, productId: l.product.id, name: l.product.name, quantity: num(l.quantity),
-            unitPrice: num(l.price), discount: num(l.discount), lineTotal: l.total, unitCost: 0, returnedQty: 0, unit: l.product.unit,
+            unitPrice: num(l.price), discount: l.disc, lineTotal: l.total, unitCost: 0, returnedQty: 0, unit: l.product.unit,
             serials: l.serials, warrantyMonths: l.product.warrantyMonths ?? null })),
         };
         // the stock on this computer goes down too, so the next offline sale sees it
@@ -660,6 +669,19 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
   submitRef.current = submit;
   const resetRef = useRef(reset);
   resetRef.current = reset;
+  /** F6 / "Endirim": first the selected (last scanned) product's discount, pressed again the whole receipt's. */
+  function discountKey() {
+    if (!mayDiscount) { setError(noDiscount); return; }
+    const onLine = document.activeElement instanceof HTMLElement && document.activeElement.dataset.edit === "disc";
+    const line = cart.find((l) => l.product.id === selected) ?? cart[cart.length - 1];
+    if (!onLine && line) {
+      const el = document.querySelector<HTMLInputElement>(`[data-line="${CSS.escape(line.product.id)}"][data-edit="disc"]`);
+      if (el) { el.focus(); el.select(); return; }
+    }
+    discountRef.current?.focus(); discountRef.current?.select();
+  }
+  const discountKeyRef = useRef(discountKey);
+  discountKeyRef.current = discountKey;
   const parkRef = useRef(park);
   parkRef.current = park;
   const payRef = useRef({ payOpen, hasCart: cart.length > 0, done: !!done, search });
@@ -704,7 +726,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
       else if (e.key === "F2") { e.preventDefault(); setBrowse(true); setHi(0); searchRef.current?.focus(); searchRef.current?.select(); }
       else if (e.key === "F3") { e.preventDefault(); if (!st.payOpen) parkRef.current(); }
       else if (e.key === "F4") { e.preventDefault(); if (!st.payOpen) openPay("card"); }
-      else if (e.key === "F6") { e.preventDefault(); discountRef.current?.focus(); discountRef.current?.select(); }
+      else if (e.key === "F6") { e.preventDefault(); discountKeyRef.current(); }
       else if (e.key === "F7") { e.preventDefault(); customerRef.current?.focus(); }
       else if (e.key === "F8") {
         e.preventDefault();
@@ -926,7 +948,9 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
                         className="h-7 w-full rounded-md border border-transparent bg-transparent text-right tabular-nums text-navy-800 outline-none hover:border-slate-200 focus:border-gold-500 focus:bg-white" />
                     </td>
                     <td className={cell}>
-                      <input value={l.discount} aria-label="Sətir endirimi" inputMode="decimal" placeholder="0" onChange={(e) => patch(id, { discount: e.target.value })}
+                      <input value={l.discount} aria-label="Sətir endirimi" placeholder="0" onChange={(e) => patch(id, { discount: e.target.value })}
+                        readOnly={!mayDiscount} tabIndex={mayDiscount ? undefined : -1} title={mayDiscount ? "Məbləğ (₼) və ya faiz, məsələn 10%" : noDiscount}
+                        data-line={id} data-edit="disc" onFocus={(e) => { setSelected(id); e.target.select(); }} onKeyDown={backToScan}
                         className="h-7 w-full rounded-md border border-transparent bg-transparent text-right tabular-nums text-rose-600 outline-none placeholder:text-slate-300 hover:border-slate-200 focus:border-gold-500 focus:bg-white" />
                     </td>
                     <td className={cx(cell, "text-right font-semibold tabular-nums text-navy-800")}>{formatMoney(l.total)}</td>
@@ -979,7 +1003,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
             <button type="button" className={fkey} disabled={parked.length === 0} onClick={() => setParkedOpen((v) => !v)}>Gözləyənlər<span className={keyHint}>{parked.length}</span></button>
             <button type="button" className={fkey} onClick={() => customerRef.current ? customerRef.current.focus() : pickCustomer(null)}>Müştəri<span className={keyHint}>F7</span></button>
             <button type="button" className={fkey} onClick={() => setPhoneOpen(true)}>Bonus kartı<span className={keyHint}>telefonla</span></button>
-            <button type="button" className={fkey} onClick={() => { discountRef.current?.focus(); discountRef.current?.select(); }}>Endirim<span className={keyHint}>F6</span></button>
+            <button type="button" className={fkey} onClick={discountKey}>Endirim<span className={keyHint}>F6</span></button>
             <button type="button" className={fkey} onClick={() => setFreeOpen(true)}>Sərbəst məbləğ<span className={keyHint}>barkodsuz</span></button>
             <button type="button" className={fkey} onClick={() => switchLevel(level === "RETAIL" ? "WHOLESALE" : "RETAIL")}>{level === "RETAIL" ? "Topdan" : "Pərakəndə"}<span className={keyHint}>qiymət</span></button>
             <button type="button" className={fkey} onClick={() => setShowNote((v) => !v)}>Qeyd<span className={keyHint}>çekə</span></button>
@@ -1007,10 +1031,11 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
               <span className="text-slate-600">Endirim</span>
               <span className="flex items-center gap-1.5">
                 <input ref={discountRef} value={discount} onChange={(e) => setDiscount(e.target.value)} inputMode="decimal" placeholder="0" aria-label="Ümumi endirim"
+                  readOnly={!mayDiscount} title={mayDiscount ? undefined : noDiscount} onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); searchRef.current?.focus(); } }}
                   className="h-8 w-20 rounded-lg border border-slate-200 px-2 text-right tabular-nums outline-none focus:border-gold-500" />
                 <span className="inline-flex rounded-lg bg-slate-100 p-0.5">
                   {[false, true].map((pc) => (
-                    <button key={String(pc)} type="button" onClick={() => setPercent(pc)} className={cx("rounded-md px-2 py-1 text-xs font-semibold", percent === pc ? "bg-navy-800 text-white" : "text-slate-500")}>{pc ? "%" : "₼"}</button>
+                    <button key={String(pc)} type="button" disabled={!mayDiscount} onClick={() => setPercent(pc)} className={cx("rounded-md px-2 py-1 text-xs font-semibold", percent === pc ? "bg-navy-800 text-white" : "text-slate-500")}>{pc ? "%" : "₼"}</button>
                   ))}
                 </span>
                 <span className="w-20 text-right tabular-nums text-rose-600">{discountAmount > 0 ? `−${formatMoney(discountAmount)}` : formatMoney(0)}</span>
@@ -1257,7 +1282,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
                         <p className="truncate text-sm font-medium text-navy-800">{l.product.name}</p>
                         <p className="text-xs text-slate-500">
                           {weighed ? `${formatMoney(num(l.price))} / ${unitKind(l.product.unit) === "g" ? "q" : "kq"} × ${qtyWithUnit(num(l.quantity), l.product.unit)}` : `${formatMoney(num(l.price))} × ${l.quantity || 0}`}
-                          {num(l.discount) > 0 && <span className="text-rose-600"> · −{formatMoney(num(l.discount))}</span>}
+                          {l.disc > 0 && <span className="text-rose-600"> · −{formatMoney(l.disc)}</span>}
                           {short && <span className="text-rose-600"> · anbarda {weighed ? qtyWithUnit(l.product.stockQty, l.product.unit) : qtyText(l.product.stockQty)}</span>}
                         </p>
                         {l.serials && l.serials.length > 0 && <p className="truncate font-mono text-[11px] text-slate-400">{l.serials.join(" · ")}</p>}
@@ -1294,8 +1319,8 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
                         <label className="text-[11px] text-slate-500">Qiymət (₼)
                           <input value={l.price} onChange={(e) => patch(id, { price: e.target.value })} readOnly={!mayPrice} title={mayPrice ? undefined : "Qiyməti dəyişmək üçün mağaza sahibinin icazəsi lazımdır"} inputMode="decimal" className="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm outline-none focus:border-gold-500" />
                         </label>
-                        <label className="text-[11px] text-slate-500">Sətir endirimi (₼)
-                          <input value={l.discount} onChange={(e) => patch(id, { discount: e.target.value })} inputMode="decimal" className="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm outline-none focus:border-gold-500" />
+                        <label className="text-[11px] text-slate-500">Sətir endirimi (₼ və ya %)
+                          <input value={l.discount} onChange={(e) => patch(id, { discount: e.target.value })} readOnly={!mayDiscount} title={mayDiscount ? "Məsələn 1.50 və ya 10%" : noDiscount} className="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm outline-none focus:border-gold-500" />
                         </label>
                       </div>
                     )}
@@ -1315,10 +1340,11 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
             <span>Endirim</span>
             <div className="flex items-center gap-1.5">
               <input ref={discountRef} value={discount} onChange={(e) => setDiscount(e.target.value)} inputMode="decimal" placeholder="0" aria-label="Ümumi endirim"
+                  readOnly={!mayDiscount} title={mayDiscount ? undefined : noDiscount} onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); searchRef.current?.focus(); } }}
                 className="h-8 w-20 rounded-lg border border-slate-200 bg-white px-2 text-right text-sm tabular-nums outline-none focus:border-gold-500" />
               <div className="inline-flex rounded-lg bg-white p-0.5 ring-1 ring-slate-200">
                 {[false, true].map((pc) => (
-                  <button key={String(pc)} type="button" onClick={() => setPercent(pc)} className={cx("rounded-md px-2 py-1 text-xs font-semibold", percent === pc ? "bg-navy-800 text-white" : "text-slate-500")}>{pc ? "%" : "₼"}</button>
+                  <button key={String(pc)} type="button" disabled={!mayDiscount} onClick={() => setPercent(pc)} className={cx("rounded-md px-2 py-1 text-xs font-semibold", percent === pc ? "bg-navy-800 text-white" : "text-slate-500")}>{pc ? "%" : "₼"}</button>
                 ))}
               </div>
               {discountAmount > 0 && <span className="w-20 text-right tabular-nums text-rose-600">−{formatMoney(discountAmount)}</span>}

@@ -47,4 +47,39 @@ class SalePricePermissionTest extends IntegrationTestBase {
         post(trusted, "/api/sales", sale(product, "4.00", "8.00")).andExpect(status().isCreated());
         post(owner, "/api/sales", sale(product, "6.00", "12.00")).andExpect(status().isCreated());
     }
+
+    @Test
+    void discountsNeedThePermissionExceptTheCustomersOwn() throws Exception {
+        String owner = register("Endirim Market");
+        activateSubscription(owner, "SEMI_ANNUAL");
+        Map<String, Object> p = new HashMap<>(Map.of("name", "Çay", "purchasePrice", "3.00", "salePrice", "10.00", "initialStock", "100"));
+        String product = body(post(owner, "/api/products", p).andExpect(status().isCreated())).get("id").asText();
+        String customer = createCustomer(owner, "Daimi Müştəri", "+994501112233").toString();
+        put(owner, "/api/customers/" + customer, Map.of("name", "Daimi Müştəri", "discountPercent", 10)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.discountPercent", is(10.0)));
+
+        String plain = cashier(owner, "SALES");
+        Map<String, Object> lineOff = Map.of("items", List.of(Map.of("productId", product, "quantity", "2", "discount", "1.00")),
+                "paidCash", "19.00");
+        post(plain, "/api/sales", lineOff)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.error", is("DISCOUNT_FORBIDDEN")));
+        Map<String, Object> receiptOff = Map.of("items", List.of(Map.of("productId", product, "quantity", "2")),
+                "discount", "2.00", "paidCash", "18.00");
+        post(plain, "/api/sales", receiptOff)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.error", is("DISCOUNT_FORBIDDEN")));
+
+        Map<String, Object> standing = new HashMap<>(receiptOff);
+        standing.put("customerId", customer);
+        post(plain, "/api/sales", standing).andExpect(status().isCreated());
+        Map<String, Object> more = new HashMap<>(standing);
+        more.put("discount", "3.00");
+        more.put("paidCash", "17.00");
+        post(plain, "/api/sales", more)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.error", is("DISCOUNT_FORBIDDEN")));
+
+        String trusted = cashier(owner, "SALES", "TILL_DISCOUNT");
+        post(trusted, "/api/sales", lineOff).andExpect(status().isCreated());
+        post(trusted, "/api/sales", receiptOff).andExpect(status().isCreated());
+        post(owner, "/api/sales", lineOff).andExpect(status().isCreated());
+    }
 }

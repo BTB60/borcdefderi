@@ -67,6 +67,7 @@ export const PERMISSION_LABEL: Record<Permission, string> = {
   TILL_SETTINGS: "Kassa parametrləri",
   RETURN_APPROVE: "Qaytarmanı təsdiq (menecer)",
   TILL_LINE_EDIT: "Kassada malın qiymətini dəyişmək",
+  TILL_DISCOUNT: "Kassada endirim etmək",
 };
 
 export const SUBSCRIPTION_STATUS_LABEL: Record<string, string> = {

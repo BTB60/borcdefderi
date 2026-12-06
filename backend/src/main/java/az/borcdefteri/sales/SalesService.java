@@ -168,6 +168,13 @@ public class SalesService {
     /** Selling at a price other than the product's own (retail or wholesale) needs this permission. */
     public static final String PERM_PRICE_EDIT = "TILL_LINE_EDIT";
 
+    /** Giving a discount (on a line or on the receipt, beyond the customer's standing one) needs this permission. */
+    public static final String PERM_DISCOUNT = "TILL_DISCOUNT";
+
+    private static ApiException discountForbidden() {
+        return ApiException.forbidden("DISCOUNT_FORBIDDEN", "Endirim etmək üçün mağaza sahibinin icazəsi lazımdır");
+    }
+
     private CurrentMember requireSales() {
         return tenant.requirePermission(PERM_SALES);
     }
@@ -208,6 +215,7 @@ public class SalesService {
             BigDecimal gross = Money.of(qty.multiply(price));
             BigDecimal disc = Money.of(it.discount() != null ? it.discount() : BigDecimal.ZERO);
             if (disc.compareTo(gross) > 0) throw ApiException.badRequest("INVALID_DISCOUNT", "Endirim məbləğdən çox ola bilməz");
+            if (disc.signum() > 0 && !m.has(PERM_DISCOUNT)) throw discountForbidden();
             BigDecimal total = Money.of(gross.subtract(disc));
             if (p.trackSerial()) checkSerials(m.storeId(), p, qty, it.serials());
             String lineName = free && it.name() != null && !it.name().isBlank() ? it.name().trim() : p.name();
@@ -217,6 +225,14 @@ public class SalesService {
         subtotal = Money.of(subtotal);
         BigDecimal discount = Money.of(req.discount() != null ? req.discount() : BigDecimal.ZERO);
         if (discount.compareTo(subtotal) > 0) throw ApiException.badRequest("INVALID_DISCOUNT", "Endirim məbləğdən çox ola bilməz");
+        if (discount.signum() > 0 && !m.has(PERM_DISCOUNT)) {
+            // without the permission only the customer's own standing discount (customer card) may be given
+            BigDecimal pct = req.customerId() == null ? BigDecimal.ZERO : jdbc.sql(
+                    "SELECT discount_percent FROM customers WHERE id = :c AND store_id = :s")
+                    .param("c", req.customerId()).param("s", m.storeId()).query(BigDecimal.class).optional().orElse(BigDecimal.ZERO);
+            BigDecimal standing = Money.of(subtotal.multiply(pct).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP));
+            if (discount.compareTo(standing.add(new BigDecimal("0.01"))) > 0) throw discountForbidden();
+        }
         BigDecimal bonusUsed = Money.of(req.bonusUsed() != null ? req.bonusUsed() : BigDecimal.ZERO);
         if (bonusUsed.signum() > 0) {
             if (req.customerId() == null) throw ApiException.badRequest("CUSTOMER_REQUIRED", "Bonusla ödəniş üçün müştəri seçin");

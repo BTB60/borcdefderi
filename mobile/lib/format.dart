@@ -41,6 +41,7 @@ const permissionLabels = {
   'TILL_SETTINGS': 'Kassa parametrləri',
   'RETURN_APPROVE': 'Qaytarmanı təsdiq (menecer)',
   'TILL_LINE_EDIT': 'Kassada malın qiymətini dəyişmək',
+  'TILL_DISCOUNT': 'Kassada endirim etmək',
 };
 
 /// Sections a package may include (every menu section except the subscription page), in menu order.

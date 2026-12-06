@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
 import { api, getToken } from "./api";
 import type { AuthResponse, Me } from "./types";
 
@@ -84,4 +85,28 @@ export async function tillPinLogin(pin: string): Promise<AuthResponse | "offline
     }
     throw new Error("İnternet yoxdur — yalnız bu kassada sonuncu işləyən kassir PIN ilə davam edə bilər");
   }
+}
+
+/** Windows kassa: "Cədvəl" (barcode line + receipt table) or "Şəkilli" (catalogue with pictures), per computer. */
+export type TillView = "table" | "catalogue";
+const VIEW_KEY = "hp_till_view";
+const VIEW_EVENT = "hp-till-view";
+
+function readTillView(): TillView {
+  try { return localStorage.getItem(VIEW_KEY) === "catalogue" ? "catalogue" : "table"; } catch { return "table"; }
+}
+
+export function useTillView(): [TillView, (v: TillView) => void] {
+  const [view, setView] = useState<TillView>("table");
+  useEffect(() => {
+    const read = () => setView(readTillView());
+    read();
+    window.addEventListener(VIEW_EVENT, read);
+    return () => window.removeEventListener(VIEW_EVENT, read);
+  }, []);
+  const change = useCallback((v: TillView) => {
+    try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage blocked */ }
+    window.dispatchEvent(new Event(VIEW_EVENT));
+  }, []);
+  return [view, change];
 }

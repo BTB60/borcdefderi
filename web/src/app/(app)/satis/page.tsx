@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useTillView } from "@/lib/till";
 import Image from "next/image";
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatCard, Table, Td, Th, useConfirm } from "@/components/ui";
 import { PosTerminal } from "@/components/sales/PosTerminal";
@@ -34,10 +35,8 @@ export default function SalesPage() {
   const [kiosk, setKiosk] = useState(false);
   const [dayEnd, setDayEnd] = useState(false);
   useEffect(() => setKiosk(!!window.hesabDesktop), []);
-  // Windows kassa: "Cədvəl" (barcode line + receipt table, the default) or "Şəkilli" (product catalogue with pictures)
-  const [view, setView] = useState<"table" | "catalogue">("table");
-  useEffect(() => { try { if (localStorage.getItem("hp_till_view") === "catalogue") setView("catalogue"); } catch { /* storage blocked */ } }, []);
-  const switchView = (v: "table" | "catalogue") => { setView(v); try { localStorage.setItem("hp_till_view", v); } catch { /* storage blocked */ } };
+  // Windows kassa: "Cədvəl" or "Şəkilli", switched in the window header
+  const [view] = useTillView();
   const phone = useIsPhone();
   const newSale = useSearchParams().get("yeni") === "1";
   // phones: the app's titles — "Satış" on the list, "Yeni satış" on the till
@@ -46,36 +45,19 @@ export default function SalesPage() {
     return () => setMobileTitle(null);
   }, [phone, newSale]);
   if (kiosk) {
+    // the window header carries the view switch, the shift and the menu; the till fills the rest
+    if (tab === "new") return <div className="h-full"><PosTerminal fill scanner={view === "table"} /></div>;
+    const titles = { list: "Satışlar", shifts: "Növbələr", settings: "Parametrlər" } as const;
     return (
       <div className="flex h-full flex-col gap-3">
-        <div className="flex shrink-0 flex-wrap items-center gap-3">
-          <Image src="/logo.png" alt="HesabPro" width={800} height={392} priority className="h-10 w-auto" />
-          <div className="inline-flex rounded-xl bg-white p-1 shadow-sm ring-1 ring-slate-200" role="tablist">
-            {([["new", "Kassa"], ["list", "Satışlar"], ["shifts", "Növbələr"], ["settings", "⚙ Parametrlər"]] as const).map(([k, l]) => (
-              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-                className={`rounded-lg px-5 py-2 text-sm font-semibold transition ${tab === k ? "bg-navy-800 text-white shadow" : "text-slate-600 hover:text-navy-800"}`}>{l}</button>
-            ))}
-          </div>
-          <div className="min-w-0 flex-1 [&>div]:mb-0">{tab === "new" && <ShiftBar />}</div>
-          {tab === "new" && (
-            <div className="inline-flex rounded-xl bg-white p-1 shadow-sm ring-1 ring-slate-200" role="group" aria-label="Kassa görünüşü">
-              {([["table", "Cədvəl"], ["catalogue", "Şəkilli"]] as const).map(([k, l]) => (
-                <button key={k} type="button" aria-pressed={view === k} onClick={() => switchView(k)}
-                  className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${view === k ? "bg-navy-800 text-white shadow" : "text-slate-600 hover:text-navy-800"}`}>{l}</button>
-              ))}
-            </div>
-          )}
-          <button type="button" onClick={() => setDayEnd(true)} title="Gün sonu çekini çap et (kassa bağlanışı)"
-            className="flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-navy-800 shadow-sm ring-1 ring-slate-200 transition hover:ring-gold-500">
-            🧾 Gün sonu çeki
+        <div className="flex shrink-0 items-center gap-3">
+          <button type="button" onClick={() => setTab("new")}
+            className="flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-navy-800 shadow-sm ring-1 ring-slate-200 transition hover:ring-gold-500">
+            ← Kassaya qayıt
           </button>
-          {dayEnd && <DayEndModal onClose={() => setDayEnd(false)} />}
+          <h1 className="font-serif text-2xl font-semibold text-navy-800">{titles[tab]}</h1>
         </div>
-        <div className="min-h-0 flex-1">
-          {tab === "new" ? <PosTerminal fill scanner={view === "table"} /> : (
-            <div className="h-full overflow-y-auto pr-1">{tab === "list" ? <SalesList /> : tab === "shifts" ? <ShiftList /> : <TillSettings />}</div>
-          )}
-        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto pr-1">{tab === "list" ? <SalesList /> : tab === "shifts" ? <ShiftList /> : <TillSettings />}</div>
       </div>
     );
   }

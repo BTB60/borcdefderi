@@ -10,7 +10,8 @@ import { ADMIN_GROUPS, SUPPORT_GROUPS, adminHref, adminTabFrom } from "@/lib/adm
 import { desktop, type UpdateStatus } from "@/lib/desktop";
 import { PinPad } from "@/components/sales/PinPad";
 import { TillLock, lockNow } from "@/components/sales/TillLock";
-import { bindThisTill, setTillSession, tillBinding } from "@/lib/till";
+import { bindThisTill, setTillSession, tillBinding, useTillView } from "@/lib/till";
+import { ShiftBar } from "@/components/sales/Shift";
 import { useAuth } from "@/lib/auth";
 import { api, endView, openProtected, viewMode } from "@/lib/api";
 import { JOB_TITLE_LABEL } from "@/lib/format";
@@ -150,7 +151,8 @@ function AdminNav({ pending, onExport, exporting, limited }: { pending: number; 
 }
 
 /** Top bar of the Windows kassa: store, live clock, internet state, cashier and sign-out. */
-function KioskHeader({ store, name, role, onSignOut, onHome }: { store: string; name: string; role: string; onSignOut: () => void; onHome?: () => void }) {
+function KioskHeader({ store, name, role, onSignOut, onHome, onTill = false }: { store: string; name: string; role: string; onSignOut: () => void; onHome?: () => void; onTill?: boolean }) {
+  const [view, setView] = useTillView();
   const [now, setNow] = useState(() => new Date());
   const [switching, setSwitching] = useState(false);
   const [online, setOnline] = useState(true);
@@ -191,12 +193,20 @@ function KioskHeader({ store, name, role, onSignOut, onHome }: { store: string; 
           <p className="font-serif text-lg font-semibold leading-tight">HesabPro <span className="text-gold-400">Kassa</span></p>
           <p className="truncate text-xs text-white/55">{store}</p>
         </div>
+        {onTill && (
+          <div className="ml-2 inline-flex rounded-xl bg-white/10 p-1" role="group" aria-label="Kassa görünüşü">
+            {([["table", "Cədvəl"], ["catalogue", "Şəkilli"]] as const).map(([k, l]) => (
+              <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}
+                className={cx("rounded-lg px-3 py-1.5 text-sm font-semibold transition", view === k ? "bg-gold-500 text-navy-900" : "text-white/70 hover:text-white")}>{l}</button>
+            ))}
+          </div>
+        )}
       </div>
-      <div className={cx("absolute left-1/2 hidden -translate-x-1/2 text-center", update && update.state !== "idle" ? "" : "xl:block")}>
+      <div className={cx("hidden shrink-0 text-center", update && update.state !== "idle" ? "" : "lg:block")}>
         <p className="font-serif text-2xl font-semibold tabular-nums leading-none tracking-wide">{time}</p>
         <p className="mt-1 text-[11px] text-white/55">{date}</p>
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 items-center gap-2">
         {update?.state === "downloading" && (
           <span className="hidden items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs text-white/80 sm:inline-flex" title="Yeni versiya yüklənir">
             <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-gold-400" />
@@ -227,9 +237,10 @@ function KioskHeader({ store, name, role, onSignOut, onHome }: { store: string; 
           <span className={cx("h-2 w-2 rounded-full", online ? "bg-emerald-400" : "animate-pulse bg-rose-400")} />
           {online ? "Onlayn" : "İnternet yoxdur — satış yadda saxlanır"}
         </span>
-        <div className="flex items-center gap-2.5 rounded-xl bg-white/5 py-1 pl-1 pr-3 ring-1 ring-white/10">
+        <ShiftBar compact />
+        <div title={`${name} · ${role}`} className="flex items-center gap-2.5 rounded-xl bg-white/5 p-1 ring-1 ring-white/10 2xl:pr-3">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gold-500 text-xs font-bold text-navy-900">{initials || "K"}</span>
-          <span className="hidden leading-tight lg:block">
+          <span className="hidden leading-tight 2xl:block">
             <span className="block text-sm font-medium">{name}</span>
             <span className="block text-[11px] text-white/55">{role}</span>
           </span>
@@ -237,7 +248,7 @@ function KioskHeader({ store, name, role, onSignOut, onHome }: { store: string; 
         <button onClick={() => setSwitching(true)} title="Başqa kassir PIN ilə keçsin"
           className="flex h-10 items-center gap-2 rounded-xl border border-white/15 px-3 text-sm text-white/80 transition hover:border-gold-500 hover:text-gold-400">
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path d="M16 3h5v5M21 3l-7 7M8 21H3v-5M3 21l7-7" /></svg>
-          <span className="hidden xl:inline">Kassir dəyiş</span>
+          <span className="hidden 2xl:inline">Kassir dəyiş</span>
         </button>
         <button onClick={lockNow} title="Ekranı kilidlə (PIN ilə açılır)" aria-label="Ekranı kilidlə"
           className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 text-white/80 transition hover:border-gold-500 hover:text-gold-400">
@@ -247,7 +258,7 @@ function KioskHeader({ store, name, role, onSignOut, onHome }: { store: string; 
         <button onClick={onSignOut} title="Çıxış" aria-label="Çıxış"
           className="flex h-10 items-center gap-2 rounded-xl border border-white/15 px-3 text-sm text-white/80 transition hover:border-gold-500 hover:text-gold-400">
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" /></svg>
-          <span className="hidden sm:inline">Çıxış</span>
+          <span className="hidden 2xl:inline">Çıxış</span>
         </button>
       </div>
     </header>
@@ -349,7 +360,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     return (
       <div className="flex h-screen flex-col overflow-hidden bg-[#EEF1F7]">
         <KioskHeader store={me?.storeName ?? ""} name={me?.fullName ?? ""} role={roleLabel} onSignOut={signOut}
-          onHome={pathname === "/kassa-menyu" ? undefined : () => router.push("/kassa-menyu")} />
+          onHome={pathname === "/kassa-menyu" ? undefined : () => router.push("/kassa-menyu")}
+          onTill={pathname === "/satis"} />
         <TillLock />
         <main className="min-h-0 flex-1 p-3 [&>*]:h-full">{kioskPage ? children : null}</main>
       </div>

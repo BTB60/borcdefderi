@@ -220,13 +220,6 @@ export function PosTerminal({ onSold, fill = false, scanner = false }: {
   const [selected, setSelected] = useState<string | null>(null);
   const [browse, setBrowse] = useState(false);
   const [parkedOpen, setParkedOpen] = useState(false);
-  const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => {
-    if (!scanner) return;
-    setNow(new Date());
-    const t = setInterval(() => setNow(new Date()), 15000);
-    return () => clearInterval(t);
-  }, [scanner]);
   const [pinOpen, setPinOpen] = useState(false);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [paper, setPaper] = useState<"80" | "58">("80");
@@ -749,12 +742,12 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
    */
   function scannerView() {
     const lastProduct = last ? cart.find((l) => l.product.id === last)?.product ?? null : null;
-    const fkey = "flex min-h-[52px] flex-col items-center justify-center rounded-xl bg-navy-800 px-2 py-1.5 text-center text-sm font-semibold leading-tight text-white shadow-sm transition hover:bg-navy-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 disabled:opacity-40";
-    const keyHint = "mt-0.5 text-[11px] font-medium text-white/60";
+    const fkey = "flex h-10 items-center justify-between gap-2 rounded-lg bg-white px-3 text-left text-[13px] font-semibold leading-tight text-navy-800 ring-1 ring-slate-200 transition hover:bg-navy-800 hover:text-white hover:ring-navy-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 disabled:opacity-40 disabled:hover:bg-white disabled:hover:text-navy-800";
+    const keyHint = "shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500";
     const cell = "border-r border-slate-200 px-3 py-2";
     return (
       <>
-        {/* top: customer, price level, clock, cashier */}
+        {/* top: customer and price level (clock and cashier are in the window header) */}
         <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-t-2xl border border-b-0 border-slate-200 bg-white px-3 py-2">
           <div className="relative min-w-[260px] flex-1 sm:max-w-md">
             {customer ? (
@@ -794,15 +787,6 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
             <option value="RETAIL">Pərakəndə qiymət</option>
             <option value="WHOLESALE">Topdan qiymət</option>
           </select>
-          <div className="ml-auto flex items-center gap-2 text-sm">
-            {now && (
-              <span className="flex h-10 items-center gap-2 rounded-xl bg-slate-50 px-3 text-slate-600 ring-1 ring-slate-200">
-                <b className="tabular-nums text-navy-800">{now.toLocaleTimeString("az-AZ", { hour: "2-digit", minute: "2-digit" })}</b>
-                <span>{now.toLocaleDateString("az-AZ", { day: "numeric", month: "long", weekday: "long" })}</span>
-              </span>
-            )}
-            {me?.fullName && <span className="flex h-10 items-center rounded-xl bg-slate-50 px-3 font-semibold text-navy-800 ring-1 ring-slate-200">{me.fullName}</span>}
-          </div>
         </div>
 
         {/* barcode line */}
@@ -947,8 +931,8 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
         )}
 
         {/* function keys, totals, payment keys */}
-        <div className="mt-2 grid shrink-0 gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)_240px]">
-          <div className="relative grid grid-cols-4 gap-2 xl:grid-cols-6">
+        <div className="mt-2 grid shrink-0 items-start gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(280px,340px)_220px]">
+          <div className="relative grid grid-cols-3 gap-2 sm:grid-cols-4">
             <button type="button" className={fkey} onClick={() => { setBrowse(true); searchRef.current?.focus(); searchRef.current?.select(); }}>Məhsul<span className={keyHint}>F2</span></button>
             <button type="button" className={fkey} disabled={cart.length === 0} onClick={park}>Gözlət<span className={keyHint}>F3</span></button>
             <button type="button" className={fkey} disabled={parked.length === 0} onClick={() => setParkedOpen((v) => !v)}>Gözləyənlər<span className={keyHint}>{parked.length}</span></button>
@@ -1001,25 +985,25 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
                 </span>
               </div>
             )}
-            <div className="flex items-end justify-between bg-navy-800 px-4 py-3 text-white">
-              <span className="text-base font-semibold">{bonusAmount > 0 ? "Qalan ödəniş" : "Yekun"}</span>
-              <span className="font-serif text-4xl font-semibold tabular-nums text-gold-400">{formatMoney(total)}</span>
+            <div className="flex items-center justify-between bg-navy-800 px-4 py-2.5 text-white">
+              <span className="text-sm font-semibold">{bonusAmount > 0 ? "Qalan ödəniş" : "Yekun"}</span>
+              <span className="font-serif text-3xl font-semibold tabular-nums text-gold-400">{formatMoney(total)}</span>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
             <button type="button" disabled={cart.length === 0 || busy} onClick={() => payWith("cash")}
-              className="col-span-2 flex min-h-[52px] flex-col items-center justify-center rounded-xl bg-gold-500 px-3 py-2 font-semibold text-navy-900 shadow-sm transition hover:bg-gold-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-800 disabled:opacity-40">
+              className="col-span-2 flex h-12 items-center justify-center gap-2 rounded-xl bg-gold-500 px-3 text-lg font-semibold text-navy-900 shadow-sm transition hover:bg-gold-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-800 disabled:opacity-40">
               {busy ? "Saxlanılır…" : "Nağd"}<span className="text-[11px] font-medium opacity-70">Boşluq</span>
             </button>
             <button type="button" disabled={cart.length === 0 || busy} onClick={() => payWith("card")}
-              className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-navy-800 px-3 font-semibold text-white hover:bg-navy-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 disabled:opacity-40">Kart <span className="text-[11px] font-medium text-white/60">F4</span></button>
+              className="flex h-10 items-center justify-center gap-2 rounded-xl bg-navy-800 px-3 font-semibold text-white hover:bg-navy-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 disabled:opacity-40">Kart <span className="text-[11px] font-medium text-white/60">F4</span></button>
             <button type="button" disabled={cart.length === 0 || busy} onClick={() => payWith("mixed")}
-              className="min-h-[44px] rounded-xl bg-white font-semibold text-navy-800 ring-1 ring-slate-300 hover:ring-gold-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 disabled:opacity-40">Qarışıq</button>
+              className="h-10 rounded-xl bg-white font-semibold text-navy-800 ring-1 ring-slate-300 hover:ring-gold-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 disabled:opacity-40">Qarışıq</button>
             <button type="button" disabled={cart.length === 0 || busy} onClick={() => payWith("credit")}
-              className="min-h-[44px] rounded-xl bg-white font-semibold text-amber-700 ring-1 ring-amber-300 hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 disabled:opacity-40">Borca</button>
+              className="h-10 rounded-xl bg-white font-semibold text-amber-700 ring-1 ring-amber-300 hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 disabled:opacity-40">Borca</button>
             <button type="button" disabled={cart.length === 0} onClick={() => { if (window.confirm("Çek ləğv edilsin? Səbətdəki bütün mallar silinəcək.")) { reset(); searchRef.current?.focus(); } }}
-              className="col-span-2 min-h-[44px] rounded-xl bg-rose-600 font-semibold text-white hover:bg-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-800 disabled:opacity-40 lg:col-span-1">İmtina <span className="text-[11px] font-medium text-white/70">F8</span></button>
+              className="col-span-2 h-10 rounded-xl bg-rose-600 font-semibold text-white hover:bg-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-800 disabled:opacity-40 lg:col-span-1">İmtina <span className="text-[11px] font-medium text-white/70">F8</span></button>
           </div>
         </div>
       </>

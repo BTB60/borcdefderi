@@ -41,6 +41,9 @@ export const ORGANIZATION_LD = {
   name: SITE_NAME,
   url: SITE_URL,
   logo: `${SITE_URL}/logo.png`,
+  // the brand's own profiles: tells Google that hesabpro.cloud and @hesabpro_cloud are the same HesabPro
+  // (and not hesabpro.com / hesab.pro / hisabpro.com, which are other companies)
+  sameAs: ["https://www.instagram.com/hesabpro_cloud/"],
 };
 
 export const SOFTWARE_LD = {

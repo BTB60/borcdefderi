@@ -154,7 +154,13 @@ function Kbd({ children }: { children: ReactNode }) {
  * Point-of-sale terminal: product catalogue (search, barcode, categories) on the left,
  * the receipt with customer, discount and payment (cash given → change, card, mixed, credit) on the right.
  */
-export function PosTerminal({ onSold, fill = false }: { onSold?: () => void; /** fill the parent's height (Windows kassa) */ fill?: boolean }) {
+export function PosTerminal({ onSold, fill = false, scanner = false }: {
+  onSold?: () => void;
+  /** fill the parent's height (Windows kassa) */
+  fill?: boolean;
+  /** Windows kassa, "Cədvəl" view: barcode line on top, the receipt as a full-width table, function keys and totals below */
+  scanner?: boolean;
+}) {
   const [products, setProducts] = useState<Product[] | null>(null);
   const [customers, setCustomers] = useState<Party[]>([]);
   const [search, setSearch] = useState("");
@@ -208,6 +214,19 @@ export function PosTerminal({ onSold, fill = false }: { onSold?: () => void; /**
   const customerRef = useRef<HTMLInputElement>(null);
   const discountRef = useRef<HTMLInputElement>(null);
   const [showKeys, setShowKeys] = useState(false);
+  // "Cədvəl" view: how many of the next scanned item, the last item rung up, the row in focus, the product list, the clock
+  const [scanQty, setScanQty] = useState("1");
+  const [last, setLast] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [browse, setBrowse] = useState(false);
+  const [parkedOpen, setParkedOpen] = useState(false);
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    if (!scanner) return;
+    setNow(new Date());
+    const t = setInterval(() => setNow(new Date()), 15000);
+    return () => clearInterval(t);
+  }, [scanner]);
   const [pinOpen, setPinOpen] = useState(false);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [paper, setPaper] = useState<"80" | "58">("80");
@@ -303,6 +322,8 @@ Təşəkkür edirik!`;
       return [...c, { product: p, quantity: qtyText(qty), price: String(priceOf(p, level)), discount: "" }];
     });
     setFlash(p.id);
+    setLast(p.id);
+    setSelected(p.id);
     setTimeout(() => setFlash((f) => (f === p.id ? null : f)), 600);
     setError(null);
   }, [level, priceOf]);
@@ -323,11 +344,17 @@ Təşəkkür edirik!`;
   }
 
   /** A tap or a scan: goods sold by weight ask for the weight, the rest go in one by one. */
-  const pick = useCallback((p: Product) => {
+  const pick = useCallback((p: Product, qty = 1) => {
     if (p.trackSerial) setSerialFor(p);
     else if (isWeighed(p.unit)) setWeigh({ product: p });
-    else add(p);
+    else add(p, qty);
   }, [add]);
+  /** "Cədvəl" view: the quantity typed beside the barcode is for the next item only. */
+  const takeQty = () => {
+    const n = num(scanQty);
+    if (scanner) setScanQty("1");
+    return n > 0 ? n : 1;
+  };
 
   // Onlayn sifariş → kassa: /satis?order=<id> puts the order's goods into the receipt; the sale closes the order
   const orderRef = useRef<{ id: string; number: string } | null>(null);
@@ -366,7 +393,7 @@ Təşəkkür edirik!`;
     if (!q) return;
     const exact = (products ?? []).find((p) => p.barcode === q || p.code.toLowerCase() === q.toLowerCase())
       ?? (products ?? []).find((p) => sameBarcode(p.barcode, q));
-    if (exact) { pick(exact); setSearch(""); return; }
+    if (exact) { pick(exact, takeQty()); setSearch(""); setBrowse(false); return; }
     // a bonus card (the customer's code, e.g. HP-000123) or the customer's phone picks the customer
     const digits = q.replace(/\D/g, "");
     const card = customers.find((c) => (c.code && c.code.toLowerCase() === q.toLowerCase())
@@ -390,10 +417,10 @@ Təşəkkür edirik!`;
       if (p && kg > 0) { add(p, unitKind(p.unit) === "g" ? kg * 1000 : kg); setSearch(""); return; }
     }
     try {
-      pick(await api<Product>(`/api/products/by-code/${encodeURIComponent(q)}`));
+      pick(await api<Product>(`/api/products/by-code/${encodeURIComponent(q)}`), takeQty());
       setSearch("");
     } catch {
-      if (visible.length === 1) { pick(visible[0]); setSearch(""); }
+      if (visible.length === 1) { pick(visible[0], takeQty()); setSearch(""); setBrowse(false); }
       else setError(`“${q}” tapılmadı`);
     }
   }
@@ -708,8 +735,299 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
       .slice(0, 8);
   }, [customers, customerQuery]);
 
+  /** Pay with one key: Nağd / Kart / Qarışıq / Borca open the payment window in that mode. */
+  const payWith = (m: PayMode) => {
+    if (cart.length === 0 || done) return;
+    setMode(m); setCash(""); setCard(""); setGiven(""); setCashManual(false); setError(null);
+    setPayOpen(true);
+  };
+
+  /**
+   * "Cədvəl" view of the Windows kassa: the store's logo bar with customer, clock and cashier; the barcode line with
+   * the quantity for the next item; the receipt as a full-width table; the function keys, the totals and the
+   * payment keys at the bottom. Same receipt, payment, bonus and printing as the catalogue view.
+   */
+  function scannerView() {
+    const lastProduct = last ? cart.find((l) => l.product.id === last)?.product ?? null : null;
+    const fkey = "flex min-h-[52px] flex-col items-center justify-center rounded-xl bg-navy-800 px-2 py-1.5 text-center text-sm font-semibold leading-tight text-white shadow-sm transition hover:bg-navy-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 disabled:opacity-40";
+    const keyHint = "mt-0.5 text-[11px] font-medium text-white/60";
+    const cell = "border-r border-slate-200 px-3 py-2";
+    return (
+      <>
+        {/* top: customer, price level, clock, cashier */}
+        <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-t-2xl border border-b-0 border-slate-200 bg-white px-3 py-2">
+          <div className="relative min-w-[260px] flex-1 sm:max-w-md">
+            {customer ? (
+              <div className="flex h-10 items-center justify-between gap-2 rounded-xl bg-navy-50 px-3 ring-1 ring-navy-800/10">
+                <span className="min-w-0 truncate text-sm font-semibold text-navy-800">
+                  {customer.name}
+                  <span className="ml-2 text-xs font-normal text-slate-500">{[customer.code, bonusAvailable > 0 ? `bonus ${formatMoney(bonusAvailable)}` : null, customer.openBalance > 0 ? `borc ${formatMoney(customer.openBalance)}` : null].filter(Boolean).join(", ")}</span>
+                </span>
+                <button type="button" onClick={() => pickCustomer(null)} className="text-slate-400 hover:text-rose-600" aria-label="Müştərini çıxar">✕</button>
+              </div>
+            ) : (
+              <>
+                <input ref={customerRef} value={customerQuery}
+                  onChange={(e) => { setCustomerQuery(e.target.value); setCustomerOpen(true); }}
+                  onFocus={() => setCustomerOpen(true)} onBlur={() => setTimeout(() => setCustomerOpen(false), 150)}
+                  placeholder="Pərakəndə müştəri (F7: ad, telefon, kart)" aria-label="Müştəri"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-navy-800 outline-none focus:border-gold-500 focus:bg-white" />
+                {customerOpen && customerMatches.length > 0 && (
+                  <ul className="absolute left-0 right-0 z-30 mt-1 max-h-72 overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+                    {customerMatches.map((c) => (
+                      <li key={c.id}>
+                        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { pickCustomer(c); setCustomerQuery(""); setCustomerOpen(false); searchRef.current?.focus(); }}
+                          className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-slate-50">
+                          <span className="min-w-0 truncate"><span className="font-medium text-navy-800">{c.name}</span> <span className="text-xs text-slate-400">{c.code}</span></span>
+                          {c.openBalance > 0 && <span className="shrink-0 text-xs text-rose-600">{formatMoney(c.openBalance)}</span>}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>
+          <select value={level} onChange={(e) => switchLevel(e.target.value as "RETAIL" | "WHOLESALE")} aria-label="Qiymət növü"
+            className={cx("h-10 rounded-xl border px-3 text-sm font-semibold outline-none focus:border-gold-500",
+              level === "WHOLESALE" ? "border-gold-500 bg-gold-500/15 text-navy-900" : "border-slate-200 bg-white text-navy-800")}>
+            <option value="RETAIL">Pərakəndə qiymət</option>
+            <option value="WHOLESALE">Topdan qiymət</option>
+          </select>
+          <div className="ml-auto flex items-center gap-2 text-sm">
+            {now && (
+              <span className="flex h-10 items-center gap-2 rounded-xl bg-slate-50 px-3 text-slate-600 ring-1 ring-slate-200">
+                <b className="tabular-nums text-navy-800">{now.toLocaleTimeString("az-AZ", { hour: "2-digit", minute: "2-digit" })}</b>
+                <span>{now.toLocaleDateString("az-AZ", { day: "numeric", month: "long", weekday: "long" })}</span>
+              </span>
+            )}
+            {me?.fullName && <span className="flex h-10 items-center rounded-xl bg-slate-50 px-3 font-semibold text-navy-800 ring-1 ring-slate-200">{me.fullName}</span>}
+          </div>
+        </div>
+
+        {/* barcode line */}
+        <div className="relative flex shrink-0 flex-wrap items-center gap-2 border border-b-0 border-slate-200 bg-white px-3 pb-2">
+          <form onSubmit={onSearchEnter} className="relative w-full max-w-md">
+            <input ref={searchRef} autoFocus value={search}
+              onChange={(e) => { setSearch(e.target.value); setError(null); }}
+              onFocus={() => search.trim() && setBrowse(true)}
+              onBlur={() => setTimeout(() => setBrowse(false), 150)}
+              placeholder="Barkodu oxudun və ya məhsul adı yazın"
+              aria-label="Barkod və ya məhsul"
+              className="h-11 w-full rounded-xl border-2 border-navy-800/15 bg-white px-3 text-base text-navy-800 outline-none focus:border-gold-500" />
+            {(browse || (search.trim() !== "" && !/^\d+$/.test(search.trim()))) && visible.length > 0 && (
+              <ul className="absolute left-0 right-0 z-30 mt-1 max-h-[50vh] overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+                {visible.map((p) => {
+                  const out = p.stockQty <= 0;
+                  return (
+                    <li key={p.id}>
+                      <button type="button" disabled={out} onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => { pick(p, takeQty()); setSearch(""); setBrowse(false); searchRef.current?.focus(); }}
+                        className="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 px-3 py-2 text-left text-sm hover:bg-slate-50 disabled:opacity-50">
+                        <span className="min-w-0 truncate font-medium text-navy-800">{p.name}<span className="ml-2 font-mono text-xs font-normal text-slate-400">{p.barcode ?? p.code}</span></span>
+                        <span className={cx("text-xs", out ? "text-rose-600" : "text-slate-500")}>{out ? "bitib" : `${qtyText(p.stockQty)} ${p.unit}`}</span>
+                        <span className="w-24 text-right font-semibold tabular-nums text-navy-800">{formatMoney(priceOf(p, level))}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </form>
+          <label className="flex h-11 items-center gap-1 rounded-xl border border-slate-200 bg-white pl-3 text-xs text-slate-500" title="Növbəti məhsuldan neçə ədəd">
+            Say
+            <input value={scanQty} inputMode="decimal" aria-label="Növbəti məhsulun sayı"
+              onChange={(e) => setScanQty(e.target.value.replace(/[^\d.,]/g, ""))}
+              onFocus={(e) => e.target.select()}
+              className="h-full w-16 rounded-r-xl bg-transparent pr-3 text-right text-base font-semibold tabular-nums text-navy-800 outline-none" />
+          </label>
+          {lastProduct && (
+            <span className="min-w-0 truncate text-sm font-semibold text-navy-800">
+              {lastProduct.name}
+              <span className={cx("ml-3 font-medium", lastProduct.stockQty - num(cart.find((l) => l.product.id === lastProduct.id)?.quantity ?? "0") < 0 ? "text-rose-600" : "text-slate-500")}>
+                Qalıq: {qtyText(lastProduct.stockQty)} {lastProduct.unit}
+              </span>
+            </span>
+          )}
+          {level === "WHOLESALE" && <span className="ml-auto rounded-lg bg-gold-500/15 px-2.5 py-1 text-xs font-semibold text-navy-900">Topdan satış</span>}
+        </div>
+
+        {/* the receipt as a table */}
+        <div className="min-h-0 flex-1 overflow-auto border border-slate-200 bg-white">
+          <table className="w-full table-fixed border-collapse text-sm">
+            <colgroup>
+              <col className="w-12" /><col /><col className="w-44" /><col className="w-40" /><col className="w-32" /><col className="w-28" /><col className="w-32" /><col className="w-12" />
+            </colgroup>
+            <thead className="sticky top-0 z-10 bg-slate-50 text-left text-[13px] font-semibold text-navy-800">
+              <tr className="border-b border-slate-200">
+                <th className={cell}>№</th><th className={cell}>Məhsulun adı</th><th className={cell}>Barkod</th>
+                <th className={cx(cell, "text-center")}>Miqdar</th><th className={cx(cell, "text-right")}>Qiymət</th>
+                <th className={cx(cell, "text-right")}>Endirim</th><th className={cx(cell, "text-right")}>Cəmi</th><th className="px-2 py-2"><span className="sr-only">Sil</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l, i) => {
+                const id = l.product.id;
+                const weighed = isWeighed(l.product.unit);
+                const short = num(l.quantity) > l.product.stockQty;
+                const on = selected === id;
+                return (
+                  <tr key={id} onClick={() => setSelected(id)}
+                    className={cx("border-b border-slate-100", on ? "bg-navy-800/[0.06]" : "hover:bg-slate-50", flash === id && "bg-gold-500/15")}>
+                    <td className={cx(cell, "tabular-nums text-slate-500", on && "border-l-4 border-l-gold-500")}>{i + 1}</td>
+                    <td className={cell}>
+                      <p className="truncate font-medium text-navy-800">{l.product.name}</p>
+                      {short && <p className="text-xs text-rose-600">anbarda {weighed ? qtyWithUnit(l.product.stockQty, l.product.unit) : qtyText(l.product.stockQty)}</p>}
+                      {l.serials && l.serials.length > 0 && <p className="truncate font-mono text-[11px] text-slate-400">{l.serials.join(", ")}</p>}
+                    </td>
+                    <td className={cx(cell, "truncate font-mono text-xs text-slate-500")}>{l.product.barcode ?? l.product.code}</td>
+                    <td className={cell}>
+                      {l.product.trackSerial ? (
+                        <button type="button" onClick={() => setSerialFor(l.product)} className="w-full rounded-lg border border-slate-200 py-1 text-xs font-semibold text-navy-800 hover:border-gold-500">IMEI: {l.serials?.length ?? 0}</button>
+                      ) : weighed ? (
+                        <button type="button" onClick={() => setWeigh({ product: l.product, line: true })} className="w-full rounded-lg border border-slate-200 py-1 font-semibold tabular-nums text-navy-800 hover:border-gold-500">{qtyWithUnit(num(l.quantity), l.product.unit)}</button>
+                      ) : (
+                        <div className="flex items-center justify-center gap-1">
+                          <button type="button" onClick={() => setQty(id, num(l.quantity) - 1)} aria-label="Azalt" className="h-7 w-7 rounded-md border border-slate-200 text-slate-600 hover:border-gold-500">−</button>
+                          <input value={l.quantity} aria-label="Miqdar" inputMode={unitKind(l.product.unit) === "piece" ? "numeric" : "decimal"}
+                            onChange={(e) => patch(id, { quantity: unitKind(l.product.unit) === "piece" ? e.target.value.replace(/\D/g, "") : e.target.value })}
+                            className="h-7 w-14 rounded-md border border-slate-200 text-center font-semibold tabular-nums outline-none focus:border-gold-500" />
+                          <button type="button" onClick={() => setQty(id, num(l.quantity) + 1)} aria-label="Artır" className="h-7 w-7 rounded-md border border-slate-200 text-slate-600 hover:border-gold-500">+</button>
+                        </div>
+                      )}
+                    </td>
+                    <td className={cell}>
+                      <input value={l.price} aria-label="Qiymət" inputMode="decimal" onChange={(e) => patch(id, { price: e.target.value })}
+                        className="h-7 w-full rounded-md border border-transparent bg-transparent text-right tabular-nums text-navy-800 outline-none hover:border-slate-200 focus:border-gold-500 focus:bg-white" />
+                    </td>
+                    <td className={cell}>
+                      <input value={l.discount} aria-label="Sətir endirimi" inputMode="decimal" placeholder="0" onChange={(e) => patch(id, { discount: e.target.value })}
+                        className="h-7 w-full rounded-md border border-transparent bg-transparent text-right tabular-nums text-rose-600 outline-none placeholder:text-slate-300 hover:border-slate-200 focus:border-gold-500 focus:bg-white" />
+                    </td>
+                    <td className={cx(cell, "text-right font-semibold tabular-nums text-navy-800")}>{formatMoney(l.total)}</td>
+                    <td className="px-2 text-center">
+                      <button type="button" onClick={(e) => { e.stopPropagation(); setQty(id, 0); }} aria-label={`${l.product.name} sil`} className="rounded-md p-1 text-rose-500 hover:bg-rose-50 hover:text-rose-700">✕</button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {cart.length === 0 && (
+            <div className="flex flex-col items-center justify-center py-20 text-center">
+              <svg viewBox="0 0 24 24" className="mb-3 h-12 w-12 text-slate-300" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path d="M3 5v14M7 5v14M11 5v14M14 5v14M18 5v14M21 5v14" /></svg>
+              <p className="font-semibold text-slate-500">Satışa başlamaq üçün barkodu oxudun</p>
+              <p className="mt-1 text-sm text-slate-400">Məhsulu adla tapmaq üçün F2</p>
+            </div>
+          )}
+        </div>
+
+        {/* counts, parked receipts, offline sales, errors */}
+        <div className="flex shrink-0 flex-wrap items-center gap-x-8 gap-y-1 border border-t-0 border-slate-200 bg-slate-50 px-4 py-1.5 text-sm">
+          <span className="text-slate-600">Çeşid: <b className="tabular-nums text-navy-800">{cart.length}</b></span>
+          <span className="text-slate-600">Məhsul sayı: <b className="tabular-nums text-navy-800">{qtyText(itemCount)}</b></span>
+          {parked.length > 0 && <span className="text-amber-700">Gözləyən çek: <b>{parked.length}</b></span>}
+          {app && pending > 0 && (
+            <button type="button" onClick={() => void app.syncNow()} className="font-medium text-amber-700 underline-offset-2 hover:underline">
+              {pending} satış serverə göndərilməyib, indi göndər
+            </button>
+          )}
+          {showNote && (
+            <input autoFocus value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Çekə qeyd"
+              className="h-8 min-w-[240px] flex-1 rounded-lg border border-slate-200 bg-white px-2 text-sm outline-none focus:border-gold-500" />
+          )}
+        </div>
+        {error && <div className="shrink-0 pt-2"><Alert>{error}</Alert></div>}
+        {showKeys && (
+          <div className="mt-2 grid shrink-0 grid-cols-3 gap-x-6 gap-y-1.5 rounded-xl bg-white p-3 text-xs text-slate-600 ring-1 ring-slate-200 lg:grid-cols-5">
+            {([["Boşluq", "Nağd ödəniş"], ["F2", "Məhsul axtar"], ["F3", "Çeki gözlət"], ["F4", "Kartla ödə"], ["F6", "Endirim"], ["F7", "Müştəri"], ["F8", "Çeki təmizlə"], ["F9", "Ödəniş"], ["Esc", "Axtarışı sil"], ["F1", "Bu siyahı"]] as const).map(([k, l]) => (
+              <span key={k} className="flex items-center gap-2"><Kbd>{k}</Kbd>{l}</span>
+            ))}
+          </div>
+        )}
+
+        {/* function keys, totals, payment keys */}
+        <div className="mt-2 grid shrink-0 gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)_240px]">
+          <div className="relative grid grid-cols-4 gap-2 xl:grid-cols-6">
+            <button type="button" className={fkey} onClick={() => { setBrowse(true); searchRef.current?.focus(); searchRef.current?.select(); }}>Məhsul<span className={keyHint}>F2</span></button>
+            <button type="button" className={fkey} disabled={cart.length === 0} onClick={park}>Gözlət<span className={keyHint}>F3</span></button>
+            <button type="button" className={fkey} disabled={parked.length === 0} onClick={() => setParkedOpen((v) => !v)}>Gözləyənlər<span className={keyHint}>{parked.length}</span></button>
+            <button type="button" className={fkey} onClick={() => customerRef.current ? customerRef.current.focus() : pickCustomer(null)}>Müştəri<span className={keyHint}>F7</span></button>
+            <button type="button" className={fkey} onClick={() => setPhoneOpen(true)}>Bonus kartı<span className={keyHint}>telefonla</span></button>
+            <button type="button" className={fkey} onClick={() => { discountRef.current?.focus(); discountRef.current?.select(); }}>Endirim<span className={keyHint}>F6</span></button>
+            <button type="button" className={fkey} onClick={() => setFreeOpen(true)}>Sərbəst məbləğ<span className={keyHint}>barkodsuz</span></button>
+            <button type="button" className={fkey} onClick={() => switchLevel(level === "RETAIL" ? "WHOLESALE" : "RETAIL")}>{level === "RETAIL" ? "Topdan" : "Pərakəndə"}<span className={keyHint}>qiymət</span></button>
+            <button type="button" className={fkey} onClick={() => setShowNote((v) => !v)}>Qeyd<span className={keyHint}>çekə</span></button>
+            {app?.openDrawer ? <button type="button" className={fkey} onClick={() => void app.openDrawer?.()}>Qutunu aç<span className={keyHint}>pul qutusu</span></button> : null}
+            {app?.openCustomerDisplay ? <button type="button" className={fkey} onClick={() => void app.openCustomerDisplay?.()}>Müştəri ekranı<span className={keyHint}>2-ci monitor</span></button> : null}
+            <button type="button" className={fkey} onClick={() => setShowKeys((v) => !v)}>Qısayollar<span className={keyHint}>F1</span></button>
+            {parkedOpen && parked.length > 0 && (
+              <div className="absolute bottom-full left-0 z-30 mb-2 w-[min(520px,100%)] rounded-xl border border-amber-200 bg-white p-2 shadow-xl">
+                {parked.map((p, i) => (
+                  <div key={p.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-amber-50">
+                    <button type="button" onClick={() => { unpark(p.id); setParkedOpen(false); }} className="flex-1 text-left text-sm text-navy-800">
+                      #{i + 1}, {new Date(p.at).toLocaleTimeString("az-AZ", { hour: "2-digit", minute: "2-digit" })}: <b className="tabular-nums">{formatMoney(p.total)}</b>
+                      <span className="text-slate-500"> ({p.cart.length} məhsul{p.customer ? `, ${p.customer.name}` : ""})</span>
+                    </button>
+                    <button type="button" onClick={() => dropParked(p.id)} aria-label="Gözləyən çeki sil" className="rounded-md px-2 py-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600">✕</button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="overflow-hidden rounded-xl bg-white text-sm ring-1 ring-slate-200">
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2"><span className="text-slate-600">Məbləğ</span><span className="font-semibold tabular-nums text-navy-800">{formatMoney(subtotal)}</span></div>
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-1.5">
+              <span className="text-slate-600">Endirim</span>
+              <span className="flex items-center gap-1.5">
+                <input ref={discountRef} value={discount} onChange={(e) => setDiscount(e.target.value)} inputMode="decimal" placeholder="0" aria-label="Ümumi endirim"
+                  className="h-8 w-20 rounded-lg border border-slate-200 px-2 text-right tabular-nums outline-none focus:border-gold-500" />
+                <span className="inline-flex rounded-lg bg-slate-100 p-0.5">
+                  {[false, true].map((pc) => (
+                    <button key={String(pc)} type="button" onClick={() => setPercent(pc)} className={cx("rounded-md px-2 py-1 text-xs font-semibold", percent === pc ? "bg-navy-800 text-white" : "text-slate-500")}>{pc ? "%" : "₼"}</button>
+                  ))}
+                </span>
+                <span className="w-20 text-right tabular-nums text-rose-600">{discountAmount > 0 ? `−${formatMoney(discountAmount)}` : formatMoney(0)}</span>
+              </span>
+            </div>
+            {bonusAvailable > 0 && (
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-1.5">
+                <span className="text-slate-600">Bonus <span className="text-xs text-emerald-700">({formatMoney(bonusAvailable)})</span></span>
+                <span className="flex items-center gap-1.5">
+                  <button type="button" onClick={() => setBonusInput(String(r2(Math.min(bonusAvailable, payable))))} className="rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">Hamısı</button>
+                  <input value={bonusInput} onChange={(e) => setBonusInput(e.target.value)} inputMode="decimal" placeholder="0" aria-label="Bonusdan istifadə"
+                    className="h-8 w-20 rounded-lg border border-slate-200 px-2 text-right tabular-nums outline-none focus:border-gold-500" />
+                </span>
+              </div>
+            )}
+            <div className="flex items-end justify-between bg-navy-800 px-4 py-3 text-white">
+              <span className="text-base font-semibold">{bonusAmount > 0 ? "Qalan ödəniş" : "Yekun"}</span>
+              <span className="font-serif text-4xl font-semibold tabular-nums text-gold-400">{formatMoney(total)}</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" disabled={cart.length === 0 || busy} onClick={() => payWith("cash")}
+              className="col-span-2 flex min-h-[52px] flex-col items-center justify-center rounded-xl bg-gold-500 px-3 py-2 font-semibold text-navy-900 shadow-sm transition hover:bg-gold-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-800 disabled:opacity-40">
+              {busy ? "Saxlanılır…" : "Nağd"}<span className="text-[11px] font-medium opacity-70">Boşluq</span>
+            </button>
+            <button type="button" disabled={cart.length === 0 || busy} onClick={() => payWith("card")}
+              className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-navy-800 px-3 font-semibold text-white hover:bg-navy-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 disabled:opacity-40">Kart <span className="text-[11px] font-medium text-white/60">F4</span></button>
+            <button type="button" disabled={cart.length === 0 || busy} onClick={() => payWith("mixed")}
+              className="min-h-[44px] rounded-xl bg-white font-semibold text-navy-800 ring-1 ring-slate-300 hover:ring-gold-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 disabled:opacity-40">Qarışıq</button>
+            <button type="button" disabled={cart.length === 0 || busy} onClick={() => payWith("credit")}
+              className="min-h-[44px] rounded-xl bg-white font-semibold text-amber-700 ring-1 ring-amber-300 hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 disabled:opacity-40">Borca</button>
+            <button type="button" disabled={cart.length === 0} onClick={() => { if (window.confirm("Çek ləğv edilsin? Səbətdəki bütün mallar silinəcək.")) { reset(); searchRef.current?.focus(); } }}
+              className="col-span-2 min-h-[44px] rounded-xl bg-rose-600 font-semibold text-white hover:bg-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-800 disabled:opacity-40 lg:col-span-1">İmtina <span className="text-[11px] font-medium text-white/70">F8</span></button>
+          </div>
+        </div>
+      </>
+    );
+  }
+
   return (
-    <div className={fill ? "grid h-full min-h-0 gap-3 lg:grid-cols-[minmax(0,1fr)_440px] lg:grid-rows-[minmax(0,1fr)]" : "grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]"}>
+    <div className={scanner ? "flex h-full min-h-0 flex-col" : fill ? "grid h-full min-h-0 gap-3 lg:grid-cols-[minmax(0,1fr)_440px] lg:grid-rows-[minmax(0,1fr)]" : "grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]"}>
       {printError && typeof document !== "undefined" && createPortal(
         <div role="alert" className="fixed inset-x-0 top-3 z-[1000] mx-auto flex w-[min(640px,calc(100%-32px))] items-start gap-3 rounded-2xl bg-rose-600 px-4 py-3 text-sm text-white shadow-xl">
           <span aria-hidden="true" className="text-lg leading-none">🖨</span>
@@ -718,6 +1036,8 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
         </div>,
         document.body,
       )}
+      {scanner && scannerView()}
+      {!scanner && (<>
       {/* ---------------- catalogue ---------------- */}
       <section className={cx("min-w-0 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200/70 sm:p-5", fill && "flex min-h-0 flex-col")}>
         <form onSubmit={onSearchEnter} className="relative">
@@ -1167,6 +1487,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
         </div>
         </div>
       </aside>
+      </>)}
 
       {payOpen && (
         <Modal open title="Ödəniş" onClose={() => { setPayOpen(false); searchRef.current?.focus(); }}

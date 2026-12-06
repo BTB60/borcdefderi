@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Button, Card, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { desktop, isVirtualPrinter, printOnTill, receiptSettings, saveReceiptSettings, type UpdateStatus } from "@/lib/desktop";
+import { desktop, isVirtualPrinter, printOnTill, receiptSettings, saveReceiptSettings, type PrintMode, type UpdateStatus } from "@/lib/desktop";
 import type { Product } from "@/lib/types";
 import { SetPinModal } from "@/components/sales/SetPin";
 import { ReceiptDesigner } from "@/components/sales/ReceiptDesigner";
@@ -55,6 +55,7 @@ export function TillSettings() {
   const [printers, setPrinters] = useState<{ name: string; isDefault: boolean }[]>([]);
   const [printer, setPrinter] = useState("");
   const [labelPrinter, setLabelPrinter] = useState("");
+  const [printMode, setPrintMode] = useState<PrintMode | null>(null);
   const [paper, setPaper] = useState<"80" | "58">("80");
   const [footer, setFooter] = useState("Təşəkkür edirik!");
   const [autoPrint, setAutoPrint] = useState(true);
@@ -85,6 +86,7 @@ export function TillSettings() {
     app.getPrinters().then(setPrinters).catch(() => undefined);
     app.getPrinter().then((p) => setPrinter(p ?? "")).catch(() => undefined);
     app.getLabelPrinter?.().then((p) => setLabelPrinter(p ?? "")).catch(() => undefined);
+    app.getPrintMode?.().then(setPrintMode).catch(() => undefined);
     app.getDrawerAuto?.().then(setDrawerAuto).catch(() => undefined);
     app.getAutoStart?.().then(setAutoStart).catch(() => undefined);
     app.pending().then(setPending).catch(() => undefined);
@@ -150,6 +152,14 @@ export function TillSettings() {
               : virtual ? `“${effective}” real printer deyil (fayla çap edir), çek kağıza çıxmayacaq. Siyahıdan çek printerini seçin.`
               : printerWarning}
           </div>
+        )}
+        {printMode && (
+          <Row title="Çap üsulu" hint="Çek boş, yarımçıq və ya heç çıxmırsa digərini seçib sınaq çeki çap edin">
+            <Select value={printMode} onChange={(e) => { const m = e.target.value as PrintMode; setPrintMode(m); setPrinterWarning(null); void app?.setPrintMode?.(m); }} className="w-56">
+              <option value="driver">Windows drayveri ilə (adi)</option>
+              <option value="escpos">Birbaşa çek printerinə (ESC/POS)</option>
+            </Select>
+          </Row>
         )}
         <Row title="Satışdan sonra çeki avtomatik çap et">
           <Toggle label="Avtomatik çap" on={autoPrint} onChange={(v) => { setAutoPrint(v); store(AUTO_PRINT_KEY, String(v)); }} />

@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../api/api_client.dart';
 import '../format.dart';
+import '../state/barcode.dart';
 import '../state/offline_sales.dart';
 import '../state/receipt_printer.dart';
 import '../state/session.dart';
@@ -146,7 +147,8 @@ class _SalesScreenState extends State<SalesScreen> {
         await printer.printSale(widget.session, sale);
         return;
       } catch (e) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Çek çap olunmadı: ${errorMessage(e)}')));
+        final why = e is PrinterException ? e.message : errorMessage(e);
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Çek çap olunmadı: $why')));
       }
     }
     if (mounted) _share(sale);
@@ -313,6 +315,7 @@ class NewSaleScreen extends StatefulWidget {
 
 class _NewSaleScreenState extends State<NewSaleScreen> {
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   final _discount = TextEditingController();
   final _cash = TextEditingController();
   final _card = TextEditingController();
@@ -344,6 +347,7 @@ class _NewSaleScreenState extends State<NewSaleScreen> {
     for (final c in [_search, _discount, _cash, _card, _bonus]) {
       c.dispose();
     }
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -384,48 +388,73 @@ class _NewSaleScreenState extends State<NewSaleScreen> {
   Future<void> _scan() async {
     await Navigator.of(context).push(MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) => BarcodeScannerScreen(
-        title: 'Satış üçün skan',
-        onCode: (code) async {
-          try {
-            Map<String, dynamic>? p;
-            try {
-              p = await productByBarcode(widget.session, code);
-            } catch (e) {
-              if (!OfflineSales.isOffline(e)) rethrow;
-              p = await OfflineSales.of(widget.session).byCode(code);
-            }
-            // scale label (tərəzi barkodu): 2X PPPPP WWWWW C — product code (PLU) and weight in grams
-            final scale = RegExp(r'^2\d(\d{5})(\d{5})\d$').firstMatch(code);
-            if (p == null && scale != null) {
-              final plu = scale.group(1)!;
-              final kg = int.parse(scale.group(2)!) / 1000;
-              Map<String, dynamic>? w;
-              try {
-                w = await productByBarcode(widget.session, plu);
-              } catch (e) {
-                if (!OfflineSales.isOffline(e)) rethrow;
-                w = await OfflineSales.of(widget.session).byCode(plu);
-              }
-              if (w != null && kg > 0) {
-                if (!mounted) return null;
-                _add(w, kg);
-                return '✓ ${w['name']} — ${kg.toStringAsFixed(3)} kq · cəmi ${formatMoney(_subtotal)}';
-              }
-            }
-            if (p == null) return 'Tapılmadı: $code';
-            if (!mounted) return null;
-            _add(p);
-            final pid = p['id'];
-            final line = _cart.firstWhere((l) => l.product['id'] == pid);
-            return '✓ ${p['name']} — ${line.qty.toStringAsFixed(0)} ədəd · cəmi ${formatMoney(_subtotal)}';
-          } catch (e) {
-            return errorMessage(e);
-          }
-        },
-      ),
+      builder: (_) => BarcodeScannerScreen(title: 'Satış üçün skan', onCode: _addByCode),
     ));
     if (mounted) setState(() {});
+  }
+
+  /// A scanned code (camera, or a Bluetooth/USB scanner typing into the search box): the product goes into the cart.
+  /// Returns the line to show, or why nothing was added.
+  Future<String?> _addByCode(String raw) async {
+    final code = cleanBarcode(raw);
+    if (code.isEmpty) return null;
+    try {
+      Map<String, dynamic>? p;
+      try {
+        p = await productByBarcode(widget.session, code);
+      } catch (e) {
+        if (!OfflineSales.isOffline(e)) rethrow;
+        p = await OfflineSales.of(widget.session).byCode(code);
+      }
+      // scale label (tərəzi barkodu): 2X PPPPP WWWWW C — product code (PLU) and weight in grams
+      final scale = RegExp(r'^2\d(\d{5})(\d{5})\d$').firstMatch(code);
+      if (p == null && scale != null) {
+        final plu = scale.group(1)!;
+        final kg = int.parse(scale.group(2)!) / 1000;
+        Map<String, dynamic>? w;
+        try {
+          w = await productByBarcode(widget.session, plu);
+        } catch (e) {
+          if (!OfflineSales.isOffline(e)) rethrow;
+          w = await OfflineSales.of(widget.session).byCode(plu);
+        }
+        if (w != null && kg > 0) {
+          if (!mounted) return null;
+          _add(w, kg);
+          return '✓ ${w['name']} — ${kg.toStringAsFixed(3)} kq · cəmi ${formatMoney(_subtotal)}';
+        }
+      }
+      if (p == null) return 'Tapılmadı: $code';
+      if (!mounted) return null;
+      _add(p);
+      final pid = p['id'];
+      final line = _cart.firstWhere((l) => l.product['id'] == pid);
+      return '✓ ${p['name']} — ${line.qty.toStringAsFixed(0)} ədəd · cəmi ${formatMoney(_subtotal)}';
+    } catch (e) {
+      return errorMessage(e);
+    }
+  }
+
+  /// Enter in the search box. A hardware scanner (Bluetooth / USB) types the code and presses Enter: that product
+  /// goes in at once. Typed text with a single match adds the match.
+  Future<void> _searchSubmitted(String text) async {
+    final q = text.trim();
+    if (q.isEmpty) return;
+    if (_results.length == 1 && !RegExp(r'^\d{6,}$').hasMatch(q)) {
+      _add(_results.first);
+      _searchFocus.requestFocus();
+      return;
+    }
+    _findSeq++; // the list searched while the code was typed must not open over the cart
+    final msg = await _addByCode(q);
+    if (!mounted) return;
+    if (msg != null && !msg.startsWith('✓')) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } else {
+      _search.clear();
+      setState(() => _results = []);
+    }
+    _searchFocus.requestFocus(); // ready for the next scan
   }
 
   double get _subtotal => _cart.fold<double>(0, (s, l) => s + l.total);
@@ -689,6 +718,9 @@ class _NewSaleScreenState extends State<NewSaleScreen> {
             suffixIcon: IconButton(tooltip: 'Barkod skan et', icon: const Icon(Icons.qr_code_scanner), onPressed: _scan),
           ),
           onChanged: _find,
+          focusNode: _searchFocus,
+          textInputAction: TextInputAction.search,
+          onSubmitted: _searchSubmitted,
         ),
         if (_results.isNotEmpty)
           Card(

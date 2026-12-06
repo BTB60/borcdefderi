@@ -9,6 +9,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
+    "test": "node --test test/print.test.js",
     "dist": "electron-builder --win nsis --publish never",
     "dist:store": "electron-builder --win appx --publish never"
   },
@@ -31,6 +32,7 @@
       "main.js",
       "preload.js",
       "scale.js",
+      "print.js",
       "offline.html",
       "package.json",
       "!build/**"

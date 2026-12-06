@@ -195,8 +195,14 @@ public class InventoryService {
     /** Exact barcode or code lookup for the sale screen / scanner. */
     public Product byBarcode(String code) {
         CurrentMember m = requireRead();
-        return jdbc.sql(SELECT + " WHERE p.store_id = :s AND p.active AND (p.barcode = :c OR LOWER(p.code) = LOWER(:c)) LIMIT 1")
-                .param("s", m.storeId()).param("c", code.trim()).query((rs, n) -> map(rs)).optional()
+        // scanners may add control characters; EAN-13 with a 0 in front and UPC-A / GTIN-14 are the same number
+        String c = code.replaceAll("\\p{Cntrl}", "").trim();
+        String digits = c.matches("\\d{8,14}") ? c.replaceFirst("^0+", "") : "";
+        return jdbc.sql(SELECT + "\n" + """
+                         WHERE p.store_id = :s AND p.active AND (p.barcode = :c OR LOWER(p.code) = LOWER(:c)
+                           OR (:d <> '' AND p.barcode ~ '^[0-9]{8,14}$' AND LTRIM(p.barcode, '0') = :d))
+                         ORDER BY (p.barcode = :c OR LOWER(p.code) = LOWER(:c)) DESC LIMIT 1""")
+                .param("s", m.storeId()).param("c", c).param("d", digits).query((rs, n) -> map(rs)).optional()
                 .orElseThrow(() -> ApiException.notFound("Bu barkodla məhsul tapılmadı"));
     }
 

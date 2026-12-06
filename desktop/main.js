@@ -2,11 +2,11 @@
 // Adds what a browser can't: silent receipt printing, selling without internet (the site is kept on disk and
 // sales are queued and sent later) and a full-screen till that opens with Windows.
 const { app, BrowserWindow, ipcMain, protocol, net, shell, Menu, dialog, screen } = require("electron");
-const { execFile } = require("child_process");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const scale = require("./scale");
+const printing = require("./print");
 
 const APP_URL = (process.env.HESABPRO_URL || "https://hesabpro.cloud").replace(/\/$/, "");
 const ORIGIN = new URL(APP_URL).origin;
@@ -110,46 +110,10 @@ function backupQueue() {
 }
 
 // ---------- cash drawer ----------
-// Most receipt printers open the drawer plugged into them on the ESC/POS "pulse" command. Windows has no raw
-// print API in Electron, so a tiny PowerShell script sends the bytes to the printer through winspool.
-
-const DRAWER_PS = `
-param([string]$Printer)
-$src = @"
-using System; using System.Runtime.InteropServices;
-public class RawPrint {
-  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public class DOCINFO { public string pDocName; public string pOutputFile; public string pDataType; }
-  [DllImport("winspool.drv", CharSet=CharSet.Unicode, SetLastError=true)] public static extern bool OpenPrinter(string n, out IntPtr h, IntPtr d);
-  [DllImport("winspool.drv", SetLastError=true)] public static extern bool ClosePrinter(IntPtr h);
-  [DllImport("winspool.drv", CharSet=CharSet.Unicode, SetLastError=true)] public static extern bool StartDocPrinter(IntPtr h, int l, DOCINFO d);
-  [DllImport("winspool.drv", SetLastError=true)] public static extern bool EndDocPrinter(IntPtr h);
-  [DllImport("winspool.drv", SetLastError=true)] public static extern bool StartPagePrinter(IntPtr h);
-  [DllImport("winspool.drv", SetLastError=true)] public static extern bool EndPagePrinter(IntPtr h);
-  [DllImport("winspool.drv", SetLastError=true)] public static extern bool WritePrinter(IntPtr h, byte[] b, int c, out int w);
-  public static bool Send(string printer, byte[] data) {
-    IntPtr h; if (!OpenPrinter(printer, out h, IntPtr.Zero)) return false;
-    var di = new DOCINFO { pDocName = "HesabPro drawer", pDataType = "RAW" };
-    bool ok = StartDocPrinter(h, 1, di) && StartPagePrinter(h);
-    int w = 0; if (ok) ok = WritePrinter(h, data, data.Length, out w);
-    EndPagePrinter(h); EndDocPrinter(h); ClosePrinter(h); return ok;
-  }
-}
-"@
-Add-Type -TypeDefinition $src
-if (-not $Printer) { $Printer = (Get-CimInstance Win32_Printer | Where-Object Default).Name }
-$bytes = [byte[]](0x1B, 0x70, 0x00, 0x19, 0xFA)
-if ([RawPrint]::Send($Printer, $bytes)) { "ok" } else { "fail" }
-`;
+// Most receipt printers open the drawer plugged into them on the ESC/POS "pulse" command, sent RAW past the driver.
 
 function openDrawer() {
-  return new Promise((resolve) => {
-    const script = path.join(DATA, "drawer.ps1");
-    try { fs.writeFileSync(script, DRAWER_PS); } catch { return resolve(false); }
-    const args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script];
-    const printer = settings().printer;
-    if (printer) args.push("-Printer", printer);
-    execFile("powershell.exe", args, { windowsHide: true, timeout: 15000 }, (err, out) => resolve(!err && String(out).includes("ok")));
-  });
+  return printing.sendRaw(Buffer.from([0x1b, 0x70, 0x00, 0x19, 0xfa]), settings().printer || "", DATA);
 }
 
 // ---------- kabellə qoşulan tərəzi ----------
@@ -262,24 +226,15 @@ async function sync() {
 
 // ---------- printing ----------
 
-/** Prints HTML silently: receipts to the receipt printer; labels to the label printer at the label's size. */
-async function printHtml(html, opts = {}) {
-  const printer = opts.printer ?? (settings().printer || "");
-  const pw = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
+/** Receipts: through the Windows driver (exact page size) or as a picture straight to the ESC/POS printer. */
+async function printReceipt(html) {
+  const printer = settings().printer || "";
   try {
-    await pw.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
-    return await new Promise((resolve) => {
-      pw.webContents.print(
-        { silent: true, deviceName: printer, printBackground: true, margins: { marginType: "none" },
-          ...(opts.pageSize ? { pageSize: opts.pageSize } : {}) },
-        (ok, reason) => {
-          if (!ok) console.error("print failed:", reason);
-          resolve(ok);
-        },
-      );
-    });
-  } finally {
-    setTimeout(() => pw.destroy(), 2000);
+    if (settings().printMode === "escpos") return await printing.printEscpos(html, { printer, dataDir: DATA });
+    return await printing.printWithDriver(html, { printer, dataDir: DATA });
+  } catch (e) {
+    console.error("print failed:", e);
+    return false;
   }
 }
 
@@ -348,7 +303,9 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   ipcMain.on("app-version", (e) => { e.returnValue = app.getVersion(); });
-  ipcMain.handle("print-html", (_e, html) => printHtml(String(html)));
+  ipcMain.handle("print-html", (_e, html) => printReceipt(String(html)));
+  ipcMain.handle("get-print-mode", () => (settings().printMode === "escpos" ? "escpos" : "driver"));
+  ipcMain.handle("set-print-mode", (_e, mode) => { const m = mode === "escpos" ? "escpos" : "driver"; saveSettings({ printMode: m }); return m; });
   ipcMain.handle("get-printers", async () => (await win.webContents.getPrintersAsync()).map((p) => ({ name: p.name, isDefault: !!p.isDefault })));
   ipcMain.handle("get-printer", () => settings().printer || null);
   ipcMain.handle("set-printer", (_e, name) => saveSettings({ printer: name || null }));
@@ -373,7 +330,8 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle("print-labels", (_e, job) => {
     const w = Math.round(Number(job?.widthMm) * 1000), h = Math.round(Number(job?.heightMm) * 1000);
     if (!(w > 0 && h > 0)) return false;
-    return printHtml(String(job.html), { printer: settings().labelPrinter || "", pageSize: { width: w, height: h } });
+    return printing.printWithDriver(String(job.html), { printer: settings().labelPrinter || "", pageSize: { width: w, height: h }, dataDir: DATA })
+      .catch(() => false);
   });
   ipcMain.handle("scale-protocols", () => scale.PROTOCOLS.map(({ id, label, baud, format }) => ({ id, label, baud, format })));
   ipcMain.handle("scale-ports", () => scale.listPorts());

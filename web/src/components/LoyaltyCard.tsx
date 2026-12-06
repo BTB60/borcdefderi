@@ -26,17 +26,29 @@ export interface CardDesign {
   title?: string;
   showStore?: boolean;
   showPercent?: boolean;
+  /**
+   * The look of the customer's bonus level (server-made): "artwork" is the API path of an uploaded card front, drawn
+   * over the whole card; "plain" = that picture already has the store's name and logo, so only the holder, the
+   * balance and the barcode are drawn on it.
+   */
+  artwork?: string | null;
+  plain?: boolean;
+  level?: string | null;
 }
 
 export const DEFAULT_CARD: Required<CardDesign> = {
   color1: "#0f1f3d", color2: "#3b1f6b", backgroundImage: null, shade: 30, logo: null, textColor: "#ffffff",
-  title: "Bonus kartı", showStore: true, showPercent: true,
+  title: "Bonus kartı", showStore: true, showPercent: true, artwork: null, plain: false, level: null,
 };
 
 export const cardDesign = (d?: CardDesign | null): Required<CardDesign> => ({ ...DEFAULT_CARD, ...(d ?? {}) } as Required<CardDesign>);
 
+/** Public URL of an uploaded card front (the API path the server gives in a design's "artwork"). */
+export const artworkUrl = (path: string) => `${API_URL}${path}`;
+
 function background(d: Required<CardDesign>): string {
   const grad = `linear-gradient(135deg, ${d.color1}, ${d.color2})`;
+  if (d.artwork) return `url("${artworkUrl(d.artwork)}") center / cover no-repeat, ${grad}`;
   if (!d.backgroundImage) return grad;
   const a = Math.max(0, Math.min(80, d.shade)) / 100;
   return `linear-gradient(rgba(0,0,0,${a}), rgba(0,0,0,${a})), url("${d.backgroundImage}") center / cover no-repeat, ${grad}`;
@@ -52,13 +64,13 @@ export function CardFace({ design, store, name, code, percent, balance, classNam
       style={{ background: background(d), color: d.textColor }}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-[10px] uppercase tracking-widest opacity-80">{d.title}{d.showPercent && percent ? ` · ${Number(percent)}%` : ""}</p>
-          {d.showStore && <p className="truncate font-serif text-base font-semibold leading-tight">{store}</p>}
+          {!d.plain && <p className="truncate text-[10px] uppercase tracking-widest opacity-80">{d.title}{d.showPercent && percent ? ` · ${Number(percent)}%` : ""}</p>}
+          {d.showStore && !d.plain && <p className="truncate font-serif text-base font-semibold leading-tight">{store}</p>}
           <p className="truncate text-xs opacity-90">{name}</p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           {/* eslint-disable-next-line @next/next/no-img-element -- the store's own logo (data URL) */}
-          {d.logo && <img src={d.logo} alt="" className="h-9 max-w-[90px] object-contain" />}
+          {d.logo && !d.plain && <img src={d.logo} alt="" className="h-9 max-w-[90px] object-contain" />}
           {balance != null && <p className="font-serif text-base font-semibold tabular-nums">{formatMoney(balance)}</p>}
         </div>
       </div>
@@ -89,12 +101,12 @@ export function printLoyaltyCard(card: { store: string; name: string; code: stri
     .logo { max-height: 11mm; max-width: 26mm; object-fit: contain }
     .bc { margin-top: auto; background: #fff; border-radius: 2mm; padding: 1.2mm; text-align: center; color: #000 }
     .bc img { height: 10mm; max-width: 100% } .cd { font-size: 7.5pt; letter-spacing: .15em }
-  </style></head><body><div class="card">
+  </style></head><body><div class="card">${d.artwork ? `<img src="${esc(artworkUrl(d.artwork))}" alt="" style="display:none">` : ""}
     <div class="top"><div>
-      <div class="sub">${esc(d.title)}${d.showPercent && card.percent ? ` · ${Number(card.percent)}%` : ""}</div>
-      ${d.showStore ? `<div class="st">${esc(card.store)}</div>` : ""}
+      ${d.plain ? "" : `<div class="sub">${esc(d.title)}${d.showPercent && card.percent ? ` · ${Number(card.percent)}%` : ""}</div>`}
+      ${d.showStore && !d.plain ? `<div class="st">${esc(card.store)}</div>` : ""}
       <div class="nm">${esc(card.name)}</div>
-    </div>${d.logo ? `<img class="logo" src="${d.logo}" alt="">` : ""}</div>
+    </div>${d.logo && !d.plain ? `<img class="logo" src="${d.logo}" alt="">` : ""}</div>
     <div class="bc"><img src="${cardBarcodeUrl(card.code)}" alt=""><div class="cd">${esc(card.code)}</div></div>
   </div><script>window.onload = () => setTimeout(() => window.print(), 400)</script></body></html>`;
   const w = window.open("", "_blank", "noopener=no,width=480,height=360");

@@ -29,15 +29,22 @@ class CardFront extends StatelessWidget {
     final t = theme;
     final c1 = t?.color1 ?? d.color1, c2 = t?.color2 ?? d.color2, fg = t?.text ?? d.textColor;
     final text = TextStyle(color: fg);
+    // the customer's own theme hides the store's picture, so its "no text on it" goes too
+    final plain = d.plain && t == null && d.artwork != null;
     return AspectRatio(
       aspectRatio: cardAspect,
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(22),
           gradient: LinearGradient(colors: [c1, c2], begin: Alignment.topLeft, end: Alignment.bottomRight),
-          image: d.background == null || t != null
+          image: t != null
               ? null
-              : DecorationImage(
+              : d.artwork != null
+                  // the look of the customer's bonus level: the store's own uploaded card front
+                  ? DecorationImage(image: NetworkImage(d.artwork!), fit: BoxFit.cover, onError: (_, _) {})
+                  : d.background == null
+                      ? null
+                      : DecorationImage(
                   image: MemoryImage(d.background!),
                   fit: BoxFit.cover,
                   colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: d.shade), BlendMode.darken),
@@ -58,16 +65,17 @@ class CardFront extends StatelessWidget {
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${d.title.toUpperCase()}${d.showPercent ? ' · ${_pct(card.percent)}%' : ''}',
-                    style: text.copyWith(fontSize: 11, letterSpacing: 1.6, fontWeight: FontWeight.w600).apply(color: fg.withValues(alpha: 0.8))),
-                if (d.showStore) ...[
+                if (!plain)
+                  Text('${d.title.toUpperCase()}${d.showPercent ? ' · ${_pct(card.percent)}%' : ''}',
+                      style: text.copyWith(fontSize: 11, letterSpacing: 1.6, fontWeight: FontWeight.w600).apply(color: fg.withValues(alpha: 0.8))),
+                if (d.showStore && !plain) ...[
                   const SizedBox(height: 4),
                   Text(card.storeName, maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: text.copyWith(fontSize: 20, fontWeight: FontWeight.w800)),
                 ],
               ]),
             ),
-            if (d.logo != null) Image.memory(d.logo!, height: 40, width: 90, fit: BoxFit.contain, alignment: Alignment.topRight),
+            if (d.logo != null && !plain) Image.memory(d.logo!, height: 40, width: 90, fit: BoxFit.contain, alignment: Alignment.topRight),
           ]),
           const Spacer(),
           Text('BONUS', style: text.copyWith(fontSize: 10, letterSpacing: 2).apply(color: fg.withValues(alpha: 0.7))),

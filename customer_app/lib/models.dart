@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import 'api.dart';
+
 double _n(Object? v) => (v as num?)?.toDouble() ?? 0;
 
 Color _color(Object? v, Color fallback) {
@@ -34,13 +36,32 @@ class CardDesign {
         shade = ((d?['shade'] as num?)?.toDouble() ?? 30).clamp(0, 80) / 100,
         title = (d?['title'] as String?)?.trim().isNotEmpty == true ? d!['title'] as String : 'Bonus kartı',
         showStore = d?['showStore'] != false,
-        showPercent = d?['showPercent'] != false;
+        showPercent = d?['showPercent'] != false,
+        artwork = _artworkUrl(d?['artwork']),
+        plain = d?['plain'] == true,
+        level = d?['level'] as String?;
 
   final Color color1, color2, textColor;
   final Uint8List? background, logo;
   final double shade;
   final String title;
   final bool showStore, showPercent;
+
+  /// The store's own card front for the customer's bonus level (an uploaded picture), drawn over the whole card.
+  final String? artwork;
+
+  /// The picture already has the store's name and logo: only the balance, the holder and the number go on it.
+  final bool plain;
+
+  /// The bonus level whose look this is (null = the store's own design).
+  final String? level;
+}
+
+/// `/api/public/card-artworks/{id}` from the server, on this app's API.
+String? _artworkUrl(Object? v) {
+  if (v is! String || v.isEmpty) return null;
+  if (v.startsWith('https://') || v.startsWith('http://')) return v;
+  return v.startsWith('/') ? '$apiBaseUrl$v' : null;
 }
 
 class LoyaltyCard {

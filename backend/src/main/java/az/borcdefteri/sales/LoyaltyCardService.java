@@ -56,7 +56,9 @@ public class LoyaltyCardService {
 
     public record Entry(UUID id, String kind, BigDecimal amount, String saleNumber, String note, OffsetDateTime createdAt) {}
 
-    public record CardDetail(Card card, List<Entry> entries, BonusRulesService.CardProgram program) {}
+    public record CardDetail(Card card, List<Entry> entries, BonusRulesService.CardProgram program,
+                             /** The store's card design with the look of the customer's bonus level (null = the default look). */
+                             com.fasterxml.jackson.databind.JsonNode design) {}
 
     private final JdbcClient jdbc;
     private final TenantService tenant;
@@ -65,12 +67,15 @@ public class LoyaltyCardService {
     private final az.borcdefteri.notifications.SmsService sms;
     private final CardCreditService credits;
     private final BonusRulesService rules;
+    private final CardLevelDesignService levels;
 
     /** Short link to the customers' app (web redirect to the kart-latest APK). */
     static final String APP_LINK = "hesabpro.cloud/kart";
 
     public LoyaltyCardService(JdbcClient jdbc, TenantService tenant, AuditService audit, az.borcdefteri.subscriptions.PlanService plans,
-                              az.borcdefteri.notifications.SmsService sms, CardCreditService credits, BonusRulesService rules) {
+                              az.borcdefteri.notifications.SmsService sms, CardCreditService credits, BonusRulesService rules,
+                              CardLevelDesignService levels) {
+        this.levels = levels;
         this.rules = rules;
         this.credits = credits;
         this.jdbc = jdbc;
@@ -115,7 +120,8 @@ public class LoyaltyCardService {
                 .param("c", c.customerId())
                 .query((rs, n) -> new Entry(rs.getObject("id", UUID.class), rs.getString("kind"), Money.of(rs.getBigDecimal("amount")),
                         rs.getString("number"), rs.getString("note"), rs.getObject("created_at", OffsetDateTime.class))).list();
-        return new CardDetail(c, entries, rules.programFor(m.storeId(), c.customerId()));
+        BonusRulesService.CardProgram program = rules.programFor(m.storeId(), c.customerId());
+        return new CardDetail(c, entries, program, levels.designFor(m.storeId(), program.tierName(), levels.baseDesign(m.storeId())));
     }
 
     /**

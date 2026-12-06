@@ -61,9 +61,12 @@ public class CustomerAppService {
     private final Clock clock;
     private final az.borcdefteri.sales.StorePromoService promos;
     private final az.borcdefteri.sales.BonusRulesService rules;
+    private final az.borcdefteri.sales.CardLevelDesignService levels;
 
     public CustomerAppService(JdbcClient jdbc, JwtService jwt, SmsService sms, ObjectMapper json, Clock clock,
-                              az.borcdefteri.sales.StorePromoService promos, az.borcdefteri.sales.BonusRulesService rules) {
+                              az.borcdefteri.sales.StorePromoService promos, az.borcdefteri.sales.BonusRulesService rules,
+                              az.borcdefteri.sales.CardLevelDesignService levels) {
+        this.levels = levels;
         this.rules = rules;
         this.promos = promos;
         this.jdbc = jdbc;
@@ -183,11 +186,15 @@ public class CustomerAppService {
                     if (raw != null) {
                         try { design = json.readTree(raw); } catch (Exception ignored) { /* default look */ }
                     }
+                    UUID storeId = rs.getObject("store_id", UUID.class);
+                    var program = rules.programFor(storeId, rs.getObject("customer_id", UUID.class));
+                    // the look of the customer's bonus level, when the store gave that level one
+                    design = levels.designFor(storeId, program.tierName(), design);
                     return new Card(rs.getObject("id", UUID.class), rs.getString("store_name"), rs.getString("store_phone"),
                             rs.getString("code"), (last + " " + first + (pat == null ? "" : " " + pat)).trim(), first,
                             Money.of(rs.getBigDecimal("percent")), Money.of(rs.getBigDecimal("balance")), rs.getBoolean("active"),
                             design, rs.getObject("created_at", OffsetDateTime.class),
-                            rules.programFor(rs.getObject("store_id", UUID.class), rs.getObject("customer_id", UUID.class)),
+                            program,
                             rs.getString("signup_code") == null ? null
                                     : "https://hesabpro.cloud/kart-qeydiyyat/" + rs.getString("signup_code") + "?ref=" + rs.getString("code"));
                 }).list();

@@ -12,6 +12,7 @@ import { CardFace, printLoyaltyCard, type CardDesign } from "@/components/Loyalt
 import { CardDesigner } from "@/components/CardDesigner";
 import { BuyCardsModal, CardCreditBar, type CreditBalance } from "@/components/CardCredits";
 import { BonusRulesModal, BonusStats, ProgramChips, type CardProgram } from "@/components/bonus/BonusRules";
+import { LevelDesignsModal } from "@/components/bonus/LevelDesigns";
 
 type LoyaltyCard = {
   id: string; customerId: string; number: string; firstName: string; lastName: string; patronymic: string | null; fullName: string;
@@ -42,6 +43,7 @@ export default function LoyaltyCardsPage() {
   const [credits, setCredits] = useState<CreditBalance | null>(null);
   const [buying, setBuying] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [levelsOpen, setLevelsOpen] = useState(false);
   const loadCredits = useCallback(() => { api<CreditBalance>("/api/card-credits").then(setCredits).catch(() => undefined); }, []);
   useEffect(() => { loadCredits(); }, [loadCredits]);
   useEffect(() => { api<{ card?: CardDesign }>("/api/settings/print-design").then((d) => setDesign(d.card ?? null)).catch(() => undefined); }, []);
@@ -62,6 +64,7 @@ export default function LoyaltyCardsPage() {
         actions={<div className="flex flex-wrap gap-2">
           {isOwner && <Button variant="outline" onClick={() => setRulesOpen(true)}>⚙️ Bonus qaydaları</Button>}
           {mayDesign && <Button variant="outline" onClick={() => setDesigning(true)}>🎨 Kart dizaynı</Button>}
+          {mayDesign && <Button variant="outline" onClick={() => setLevelsOpen(true)}>🏅 Səviyyə dizaynları</Button>}
           <Button variant="gold" onClick={() => setEditing("new")}>+ Yeni kart</Button>
         </div>} />
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
@@ -101,6 +104,8 @@ export default function LoyaltyCardsPage() {
       {buying && credits && <BuyCardsModal balance={credits} onClose={() => setBuying(false)}
         onSent={(r) => { setBuying(false); loadCredits(); setNotice(`Sorğu göndərildi: ${r.quantity} kart. Admin təsdiqləyən kimi balansınıza əlavə olunacaq`); }} />}
       {rulesOpen && <BonusRulesModal onClose={() => setRulesOpen(false)} onSaved={(m) => setNotice(m)} />}
+      {levelsOpen && <LevelDesignsModal base={design} store={me?.storeName ?? ""} onClose={() => setLevelsOpen(false)}
+        onSaved={(m) => { setLevelsOpen(false); setNotice(m); }} />}
       {designing && <CardDesigner initial={design} store={me?.storeName ?? ""} onClose={() => setDesigning(false)}
         onSaved={(d) => { setDesign(d); setDesigning(false); setNotice("Kartın dizaynı yadda saxlanıldı"); }} />}
     </>
@@ -166,7 +171,10 @@ function CardModal({ card, onClose, onSaved }: { card: LoyaltyCard | null; onClo
   );
 }
 
-function CardDetail({ card, design, storeName, onClose, onEdit }: { card: LoyaltyCard; design: CardDesign | null; storeName: string; onClose: () => void; onEdit: () => void }) {
+function CardDetail({ card, design: storeDesign, storeName, onClose, onEdit }: { card: LoyaltyCard; design: CardDesign | null; storeName: string; onClose: () => void; onEdit: () => void }) {
+  /** The server's design for this card: the store's, with the look of the customer's bonus level. */
+  const [levelDesign, setLevelDesign] = useState<CardDesign | null | undefined>(undefined);
+  const design = levelDesign === undefined ? storeDesign : levelDesign;
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [program, setProgram] = useState<CardProgram | null>(null);
   const [data, setData] = useState<LoyaltyCard>(card);
@@ -181,8 +189,9 @@ function CardDetail({ card, design, storeName, onClose, onEdit }: { card: Loyalt
     }
   }
   useEffect(() => {
-    api<{ card: LoyaltyCard; entries: Entry[]; program?: CardProgram }>(`/api/loyalty-cards/${card.id}`)
-      .then((d) => { setData(d.card); setEntries(d.entries); setProgram(d.program ?? null); }).catch(() => setEntries([]));
+    api<{ card: LoyaltyCard; entries: Entry[]; program?: CardProgram; design?: CardDesign | null }>(`/api/loyalty-cards/${card.id}`)
+      .then((d) => { setData(d.card); setEntries(d.entries); setProgram(d.program ?? null); if (d.design) setLevelDesign(d.design); })
+      .catch(() => setEntries([]));
   }, [card.id]);
   const share = waLink(data.phone, `Salam, ${data.firstName}! “${storeName}” bonus kartınız hazırdır.\nKart nömrəsi: ${data.number}\nFaiz: hər alışdan ${Number(data.percent)}% bonus.\nBalans: ${formatMoney(data.balance)}\nKassada kart nömrəsini və ya telefon nömrənizi deyin.\n\nBütün bonus kartlarınızı “HesabPro Kart” tətbiqində görün: ${KART_APP_URL}\nGiriş üçün aktivləşdirmə kodu: ${data.activationCode}`);
   return (
@@ -191,6 +200,7 @@ function CardDetail({ card, design, storeName, onClose, onEdit }: { card: Loyalt
       <div className="grid gap-5 md:grid-cols-[300px_1fr]">
         <div>
           <CardFace design={design} store={storeName} name={data.fullName} code={data.number} percent={data.percent} balance={data.balance} />
+          {design?.level && <div className="mt-2"><Badge tone="gold">Səviyyə dizaynı: {design.level}</Badge></div>}
           {!data.active && <div className="mt-2"><Badge tone="rose">Kart bloklanıb</Badge></div>}
           <div className="mt-3 flex flex-wrap gap-2">
             <Button variant="gold" onClick={() => printLoyaltyCard({ store: storeName, name: data.fullName, code: data.number, percent: Number(data.percent), design })}>Kartı çap et</Button>

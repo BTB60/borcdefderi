@@ -69,9 +69,12 @@ public class CustomerPortalService {
     private final AuditService audit;
     private final AppProperties props;
     private final Clock clock;
+    private final az.borcdefteri.sales.CardLevelDesignService levels;
 
     public CustomerPortalService(JdbcClient jdbc, TenantService tenant, PartyService parties, PartyCardService cards,
-                                 AuditService audit, AppProperties props, Clock clock) {
+                                 AuditService audit, AppProperties props, Clock clock,
+                                 az.borcdefteri.sales.CardLevelDesignService levels) {
+        this.levels = levels;
         this.jdbc = jdbc;
         this.tenant = tenant;
         this.parties = parties;
@@ -199,7 +202,7 @@ public class CustomerPortalService {
                 jdbc.sql("""
                         SELECT COALESCE((SELECT percent FROM loyalty_cards WHERE customer_id = :c AND active), st.bonus_percent)
                         FROM stores st WHERE st.id = :s""").param("c", r.customerId()).param("s", r.storeId()).query(BigDecimal.class).single(),
-                cardDesign(r.storeId()));
+                levels.designForCustomer(r.storeId(), r.customerId(), cardDesign(r.storeId())));
     }
 
     private com.fasterxml.jackson.databind.JsonNode cardDesign(UUID storeId) {

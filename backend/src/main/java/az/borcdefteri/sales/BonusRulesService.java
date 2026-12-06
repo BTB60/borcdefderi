@@ -200,7 +200,7 @@ public class BonusRulesService {
         return best;
     }
 
-    private List<Tier> rulesTiers(UUID storeId) {
+    List<Tier> rulesTiers(UUID storeId) {
         return tiers(jdbc.sql("SELECT bonus_tiers FROM stores WHERE id = :s").param("s", storeId).query(String.class).optional().orElse(null))
                 .stream().sorted(Comparator.comparing(Tier::min)).toList();
     }

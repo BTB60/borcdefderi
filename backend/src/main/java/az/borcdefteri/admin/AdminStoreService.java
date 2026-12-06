@@ -388,7 +388,7 @@ public class AdminStoreService {
 
     /** What "Mağazanı sil" removes on top of RESET_ORDER (a deleted store keeps no working data). */
     static final List<String> DELETE_EXTRA = List.of(
-            "payroll_entries", "attendance", "store_promos", "card_studio_designs", "card_studio_ai_usage",
+            "payroll_entries", "attendance", "store_promos", "card_studio_designs", "card_studio_ai_usage", "card_artworks",
             "sms_messages", "assistant_usage", "cash_accounts");
 
     /** Deletes every business row of the store ("Bütün məlumatları sil" plus {@link #DELETE_EXTRA}). */

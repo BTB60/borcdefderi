@@ -10,31 +10,53 @@ export const ANDROID_APK_URL = "https://github.com/BTB60/borcdefderi/releases/do
 /** HesabPro Kart, the customers' bonus card app (built by CI as the kart-latest release). */
 export const KART_APK_URL = "https://github.com/BTB60/borcdefderi/releases/download/kart-latest/HesabPro-Kart.apk";
 export const WINDOWS_SETUP_URL = "https://github.com/BTB60/borcdefderi/releases/download/desktop-latest/HesabPro-Kassa-Setup.exe";
-const APK_RELEASE_API = "https://api.github.com/repos/BTB60/borcdefderi/releases/tags/mobile-latest";
-const APK_INFO_KEY = "hp_apk_release";
+type ReleaseInfo = { version: string | null; date: string | null };
 
-type ApkInfo = { version: string | null; date: string | null };
-
-/** The newest APK's version ("HesabPro APK v0.2.39") and when it was built; refreshed with every new APK. */
-function useLatestApk(): ApkInfo | null {
-  const [info, setInfo] = useState<ApkInfo | null>(null);
+/**
+ * The newest build of an app on GitHub releases: its version ("HesabPro APK v0.2.39" → "0.2.39") and when the file
+ * was uploaded. {@code tag}: mobile-latest (HesabPro), kart-latest (HesabPro Kart), desktop-latest (Windows Kassa);
+ * {@code file}: the extension of the download. Kept for the browser session (GitHub allows 60 calls an hour).
+ */
+function useRelease(tag: string, file: string): ReleaseInfo | null {
+  const [info, setInfo] = useState<ReleaseInfo | null>(null);
   useEffect(() => {
+    const key = `hp_release_${tag}`;
     try {
-      const saved = JSON.parse(window.sessionStorage.getItem(APK_INFO_KEY) ?? "null") as ApkInfo | null;
+      const saved = JSON.parse(window.sessionStorage.getItem(key) ?? "null") as ReleaseInfo | null;
       if (saved) { setInfo(saved); return; }
     } catch { /* storage blocked */ }
-    fetch(APK_RELEASE_API, { headers: { Accept: "application/vnd.github+json" } })
+    fetch(`https://api.github.com/repos/BTB60/borcdefderi/releases/tags/${tag}`, { headers: { Accept: "application/vnd.github+json" } })
       .then((r) => (r.ok ? r.json() : null))
       .then((r: { name?: string; assets?: { name: string; updated_at: string }[] } | null) => {
         if (!r) return;
-        const apk = r.assets?.find((a) => a.name.endsWith(".apk"));
-        const next = { version: /v(\d+(?:\.\d+)+)/.exec(r.name ?? "")?.[1] ?? null, date: apk?.updated_at ?? null };
+        const asset = r.assets?.find((a) => a.name.endsWith(file));
+        const next = { version: /v(\d+(?:\.\d+)+)/.exec(r.name ?? "")?.[1] ?? null, date: asset?.updated_at ?? null };
         setInfo(next);
-        try { window.sessionStorage.setItem(APK_INFO_KEY, JSON.stringify(next)); } catch { /* storage blocked */ }
+        try { window.sessionStorage.setItem(key, JSON.stringify(next)); } catch { /* storage blocked */ }
       })
       .catch(() => undefined);
-  }, []);
+  }, [tag, file]);
   return info;
+}
+
+/** "03.12.2026, 11:39" in the viewer's time. */
+function when(iso: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/** The small "Versiya 0.2.75 · yeniləndi 03.12.2026, 11:39" pill above a download button. */
+function VersionPill({ info, dark = true }: { info: ReleaseInfo | null; dark?: boolean }) {
+  const built = when(info?.date ?? null);
+  if (!info?.version && !built) return null;
+  return (
+    <p className={`mb-1.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${dark ? "bg-gold-500 text-navy-900" : "bg-violet-100 text-violet-800"}`}>
+      <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+      {info?.version ? `Versiya ${info.version}` : "Son versiya"}{built ? ` · yeniləndi ${built}` : ""}
+    </p>
+  );
 }
 
 function PlayIcon() {
@@ -161,11 +183,14 @@ function IosInstallModal({ open, onClose, platform, safari }: { open: boolean; o
 
 /** "HesabPro Kart" download for customers: their bonus cards from every store, in one app (Android APK). */
 export function KartAppBadge({ className = "", dark = true }: { className?: string; dark?: boolean }) {
+  const info = useRelease("kart-latest", ".apk");
   return (
+    <div className={`inline-flex flex-col items-start ${className}`}>
+    <VersionPill info={info} dark={false} />
     <a href={KART_APK_URL} title="HesabPro Kart — müştəri bonus kartı tətbiqini yüklə (Android)"
       className={`group inline-flex items-center gap-3 rounded-2xl px-4 py-2.5 text-left transition hover:-translate-y-0.5 ${dark
         ? "bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-500/30 hover:shadow-violet-500/50"
-        : "bg-white text-navy-800 ring-1 ring-violet-200 hover:ring-violet-400"} ${className}`}>
+        : "bg-white text-navy-800 ring-1 ring-violet-200 hover:ring-violet-400"}`}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a small static icon */}
       <img src="/kart-icon.png" alt="" width={40} height={40} className="h-10 w-10 rounded-xl" />
       <span className="leading-tight">
@@ -176,27 +201,22 @@ export function KartAppBadge({ className = "", dark = true }: { className?: stri
         <path d="M12 4v12m0 0-5-5m5 5 5-5M5 20h14" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </a>
+    </div>
   );
 }
 
 export function StoreBadges({ className = "" }: { className?: string }) {
   const badge = "flex items-center gap-3 rounded-xl border border-white/20 bg-black/80 px-4 py-2.5 text-left text-white transition";
-  const apk = useLatestApk();
+  const apk = useRelease("mobile-latest", ".apk");
+  const kassa = useRelease("desktop-latest", ".exe");
   const { platform, installed, safari } = usePlatform();
   const [iosHelp, setIosHelp] = useState(false);
   const [winHelp, setWinHelp] = useState(false);
-  const d = apk?.date ? new Date(apk.date) : null;
-  const built = d ? `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}` : null;
   // already opened from the Home Screen icon: nothing to install
   if (installed && platform === "ios") return null;
   const androidBadge = (
     <div>
-      {(apk?.version || built) && (
-        <p className="mb-1.5 inline-flex items-center gap-1.5 rounded-full bg-gold-500 px-2.5 py-0.5 text-[11px] font-semibold text-navy-900">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
-          Yeni versiya{apk?.version ? ` ${apk.version}` : ""}{built ? ` · ${built}` : ""}
-        </p>
-      )}
+      <VersionPill info={apk} />
       <a href={ANDROID_APK_URL} className={`${badge} hover:border-white/50 hover:bg-black`} title="Android tətbiqini yüklə (APK)">
         <PlayIcon />
         <span className="leading-tight">
@@ -216,6 +236,8 @@ export function StoreBadges({ className = "" }: { className?: string }) {
     </button>
   );
   const windowsBadge = (
+    <div>
+    <VersionPill info={kassa} />
     <a href={WINDOWS_SETUP_URL} onClick={() => setWinHelp(true)} className={`${badge} hover:border-white/50 hover:bg-black`} title="Windows üçün kassa proqramını yüklə">
       <WindowsIcon />
       <span className="leading-tight">
@@ -223,6 +245,7 @@ export function StoreBadges({ className = "" }: { className?: string }) {
         <span className="block text-lg font-semibold">Kassa proqramı</span>
       </span>
     </a>
+    </div>
   );
   return (
     <div className={`flex flex-wrap items-end gap-3 ${className}`}>

@@ -150,10 +150,10 @@ export function BonusRulesModal({ onClose, onSaved }: { onClose: () => void; onS
                 <Field label={i === 0 ? "Ad" : ""}><Input value={t.name} onChange={(e) => set("tiers", r.tiers.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder="Gümüş" /></Field>
                 <Field label={i === 0 ? "Alış (₼)-dan" : ""}><Input inputMode="decimal" value={t.min} onChange={(e) => set("tiers", r.tiers.map((x, j) => (j === i ? { ...x, min: e.target.value } : x)))} /></Field>
                 <Field label={i === 0 ? "Faiz %" : ""}><Input inputMode="decimal" value={t.percent} onChange={(e) => set("tiers", r.tiers.map((x, j) => (j === i ? { ...x, percent: e.target.value } : x)))} /></Field>
-                <Button variant="ghost" onClick={() => set("tiers", r.tiers.filter((_, j) => j !== i))}>✕</Button>
+                <Button type="button" variant="ghost" aria-label="Səviyyəni sil" onClick={() => set("tiers", r.tiers.filter((_, j) => j !== i))}>✕</Button>
               </div>
             ))}
-            {r.tiers.length < 6 && <Button variant="outline" onClick={() => set("tiers", [...r.tiers, { name: "", min: "", percent: "" }])}>+ Səviyyə əlavə et</Button>}
+            {r.tiers.length < 6 && <Button type="button" variant="outline" onClick={() => set("tiers", [...r.tiers, { name: "", min: "", percent: "" }])}>+ Səviyyə əlavə et</Button>}
           </Section>
 
           <Section title="☕ Möhür kartı" text="Bir məhsul seçin: müştəri hər N ədəd alanda 1 ədədin qiyməti bonus kimi kartına düşür (“9 qəhvə al, 10-cu hədiyyə”).">

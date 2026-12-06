@@ -71,7 +71,12 @@ public class BonusRulesService {
 
     /** What the card's owner sees about the program (card page, customers' app). */
     public record CardProgram(String tierName, BigDecimal tierPercent, String nextTierName, BigDecimal toNextTier,
-                              int stamps, int stampGoal, String stampProductName, LocalDate expiresOn) {}
+                              int stamps, int stampGoal, String stampProductName, LocalDate expiresOn,
+                              /** All levels (cheapest first) and what the customer bought so far: the level ladder. */
+                              List<Tier> tiers, BigDecimal spent,
+                              /** Mon..Sun multipliers, e.g. "1111122"; null = x1 every day. */
+                              String weekdays, int maxPayPercent, BigDecimal birthdayAmount, boolean birthdaySet,
+                              int expiryMonths, BigDecimal referralAmount) {}
 
     private final JdbcClient jdbc;
     private final TenantService tenant;
@@ -264,19 +269,26 @@ public class BonusRulesService {
             if (spent.compareTo(t.min()) >= 0) now = t;
             else if (next == null) next = t;
         }
-        record Info(int stamps, int goal, String product, int months) {}
+        record Info(int stamps, int goal, String product, int months, String weekdays, int maxPay, BigDecimal birthday,
+                    boolean birthdaySet, BigDecimal referral, boolean signup) {}
         Info i = jdbc.sql("""
-                SELECT COALESCE(lc.stamps, 0) AS stamps, s.stamp_goal, p.name, s.bonus_expiry_months
+                SELECT COALESCE(lc.stamps, 0) AS stamps, s.stamp_goal, p.name, s.bonus_expiry_months, s.bonus_weekdays,
+                       s.bonus_max_pay_percent, s.bonus_birthday_amount, s.bonus_referral_amount, s.card_signup_enabled,
+                       (SELECT c.birthday IS NOT NULL FROM customers c WHERE c.id = :c) AS birthday_set
                 FROM stores s LEFT JOIN loyalty_cards lc ON lc.customer_id = :c LEFT JOIN products p ON p.id = s.stamp_product_id
                 WHERE s.id = :s
                 """).param("s", storeId).param("c", customerId)
-                .query((rs, n) -> new Info(rs.getInt("stamps"), rs.getInt("stamp_goal"), rs.getString("name"), rs.getInt("bonus_expiry_months")))
+                .query((rs, n) -> new Info(rs.getInt("stamps"), rs.getInt("stamp_goal"), rs.getString("name"), rs.getInt("bonus_expiry_months"),
+                        rs.getString("bonus_weekdays"), rs.getInt("bonus_max_pay_percent"), Money.of(rs.getBigDecimal("bonus_birthday_amount")),
+                        rs.getBoolean("birthday_set"), Money.of(rs.getBigDecimal("bonus_referral_amount")), rs.getBoolean("card_signup_enabled")))
                 .single();
         LocalDate expires = null;
         if (i.months() > 0 && balance(customerId).signum() > 0) expires = lastActivity(customerId).plusMonths(i.months());
         return new CardProgram(now == null ? null : now.name(), now == null ? null : now.percent(),
                 next == null ? null : next.name(), next == null ? null : Money.of(next.min().subtract(spent)),
-                i.goal() > 0 ? i.stamps() : 0, i.goal(), i.goal() > 0 ? i.product() : null, expires);
+                i.goal() > 0 ? i.stamps() : 0, i.goal(), i.goal() > 0 ? i.product() : null, expires,
+                tiers, tiers.isEmpty() ? null : spent, i.weekdays(), i.maxPay() <= 0 ? 100 : i.maxPay(), i.birthday(),
+                i.birthdaySet(), i.months(), i.signup() ? i.referral() : BigDecimal.ZERO);
     }
 
     private BigDecimal balance(UUID customerId) {

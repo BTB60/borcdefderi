@@ -68,6 +68,11 @@ class BonusRulesTest extends IntegrationTestBase {
         assertThat(balance(s.owner(), id)).isEqualTo(1.10);
         JsonNode program = body(get(s.owner(), "/api/loyalty-cards/" + id)).get("program");
         assertThat(program.get("tierName").asText()).isEqualTo("Gümüş");
+        // the whole program goes to the card: the level ladder, what was bought, the pay limit
+        assertThat(program.get("tiers").get(0).get("name").asText()).isEqualTo("Gümüş");
+        assertThat(program.get("spent").asDouble()).isEqualTo(40.0);
+        assertThat(program.get("maxPayPercent").asInt()).isEqualTo(100);
+        assertThat(program.get("birthdaySet").asBoolean()).isFalse();
 
         // every day x2
         put(s.owner(), "/api/bonus/rules", rulesBody(Map.of("weekdays", "2222222", "maxPayPercent", 10))).andExpect(status().isOk());

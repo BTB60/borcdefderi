@@ -77,12 +77,47 @@ class CardProgram {
         stamps = (j['stamps'] as num?)?.toInt() ?? 0,
         stampGoal = (j['stampGoal'] as num?)?.toInt() ?? 0,
         stampProductName = j['stampProductName'] as String?,
-        expiresOn = DateTime.tryParse('${j['expiresOn']}');
+        expiresOn = DateTime.tryParse('${j['expiresOn']}'),
+        tiers = [for (final t in (j['tiers'] as List?) ?? const []) ProgramTier(t as Map<String, dynamic>)],
+        spent = (j['spent'] as num?)?.toDouble(),
+        weekdays = j['weekdays'] as String?,
+        maxPayPercent = (j['maxPayPercent'] as num?)?.toInt() ?? 100,
+        birthdayAmount = (j['birthdayAmount'] as num?)?.toDouble() ?? 0,
+        birthdaySet = j['birthdaySet'] == true,
+        expiryMonths = (j['expiryMonths'] as num?)?.toInt() ?? 0,
+        referralAmount = (j['referralAmount'] as num?)?.toDouble() ?? 0;
 
   final String? tierName, nextTierName, stampProductName;
   final double? tierPercent, toNextTier;
   final int stamps, stampGoal;
   final DateTime? expiresOn;
+
+  /// All levels, cheapest first, and what the customer bought so far (null without levels).
+  final List<ProgramTier> tiers;
+  final double? spent;
+
+  /// Mon..Sun bonus multipliers ("1111122"); null = x1 every day.
+  final String? weekdays;
+  final int maxPayPercent, expiryMonths;
+  final double birthdayAmount, referralAmount;
+  final bool birthdaySet;
+
+  /// Today's multiplier (1 when the store set none).
+  int multiplierOn(DateTime day) {
+    final w = weekdays;
+    if (w == null || w.length != 7) return 1;
+    return int.tryParse(w[day.weekday - 1]) ?? 1;
+  }
+}
+
+class ProgramTier {
+  ProgramTier(Map<String, dynamic> j)
+      : name = '${j['name']}',
+        min = (j['min'] as num?)?.toDouble() ?? 0,
+        percent = (j['percent'] as num?)?.toDouble() ?? 0;
+
+  final String name;
+  final double min, percent;
 }
 
 class BonusEntry {

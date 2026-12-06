@@ -12,7 +12,7 @@ import { SetPinModal } from "@/components/sales/SetPin";
 import { DayEndModal } from "@/components/sales/DayEnd";
 import { lockNow } from "@/components/sales/TillLock";
 
-type Tile = { key: string; title: string; text: string; icon: ReactNode; go: () => void };
+type Tile = { key: string; title: string; text: string; icon: ReactNode; go: () => void; off?: boolean };
 
 const icon = (d: string) => (
   <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
@@ -21,7 +21,9 @@ const icon = (d: string) => (
 /** HesabPro Kassa (Windows): the cashier's home after the PIN — start selling, history, day end, settings. */
 export default function TillHomePage() {
   const router = useRouter();
-  const { me, signOut } = useAuth();
+  const { me, signOut, isOwner, can } = useAuth();
+  // Parametrlər only for the owner and members with TILL_SETTINGS; for the others the tile is shown switched off
+  const mayConfigure = isOwner || can("TILL_SETTINGS");
   const [today, setToday] = useState<{ count: number; sum: number } | null>(null);
   const [switching, setSwitching] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
@@ -39,7 +41,7 @@ export default function TillHomePage() {
     { key: "2", title: "Satışlar", text: "Çeklər, təkrar çap və qaytarma", icon: icon("M8 4h8l3 3v13H5V4h3Zm0 6h8M8 14h8M8 18h5"), go: () => open("list") },
     { key: "3", title: "Gün sonu çeki", text: "Günün yekununu çap et", icon: icon("M7 3h10v6H7V3Zm-2 6h14v8h-3v4H8v-4H5V9Zm3 8h8"), go: () => setDayEnd(true) },
     { key: "4", title: "Növbələr", text: "Növbə tarixçəsi və Z-hesabat", icon: icon("M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"), go: () => open("shifts") },
-    { key: "5", title: "Parametrlər", text: "Printer, çek və kassa ayarları", icon: icon("M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14.5 2h-4L10 4.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2l.5 2.6h4l.4-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z"), go: () => open("settings") },
+    { key: "5", title: "Parametrlər", text: mayConfigure ? "Printer, çek və kassa ayarları" : "İcazə yoxdur", off: !mayConfigure, icon: icon("M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14.5 2h-4L10 4.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2l.5 2.6h4l.4-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z"), go: () => { if (mayConfigure) open("settings"); } },
     { key: "6", title: "Kassir dəyiş", text: "Başqa kassir PIN ilə keçsin", icon: icon("M16 3h5v5M21 3l-7 7M8 21H3v-5M3 21l7-7"), go: () => setSwitching(true) },
     { key: "7", title: "Ekranı kilidlə", text: "Ara verəndə, PIN ilə açılır", icon: icon("M6 11h12v10H6V11Zm3 0V8a3 3 0 0 1 6 0v3"), go: lockNow },
   ];
@@ -52,7 +54,7 @@ export default function TillHomePage() {
       if (document.querySelector("[role=dialog]")) return;
       if (e.key === "1" || e.key === "Enter") { e.preventDefault(); open(); return; }
       const t = tiles.find((x) => x.key === e.key);
-      if (t) { e.preventDefault(); t.go(); }
+      if (t && !t.off) { e.preventDefault(); t.go(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -108,8 +110,8 @@ export default function TillHomePage() {
 
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
             {tiles.map((t) => (
-              <button key={t.key} type="button" onClick={t.go}
-                className="group flex min-h-[122px] flex-col justify-between rounded-3xl bg-white p-5 text-left ring-1 ring-slate-200 transition hover:shadow-lg hover:ring-gold-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 active:scale-[0.99]">
+              <button key={t.key} type="button" onClick={t.go} disabled={t.off} title={t.off ? "Parametrlər üçün mağaza sahibinin icazəsi lazımdır" : undefined}
+                className="group flex disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:shadow-none disabled:hover:ring-slate-200 min-h-[122px] flex-col justify-between rounded-3xl bg-white p-5 text-left ring-1 ring-slate-200 transition hover:shadow-lg hover:ring-gold-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 active:scale-[0.99]">
                 <span className="flex items-start justify-between">
                   <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy-50 text-navy-800 transition group-hover:bg-navy-800 group-hover:text-gold-400">{t.icon}</span>
                   <kbd className="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-500">{t.key}</kbd>

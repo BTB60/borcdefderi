@@ -815,6 +815,8 @@ class _NewSaleScreenState extends State<NewSaleScreen> {
               child: Column(children: [
                 _sumRow('Ara cəm', formatMoney(_subtotal)),
                 const SizedBox(height: 8),
+                // a manual discount needs the owner's permission; the customer's standing one below is for everyone
+                if (widget.session.me!.can('TILL_DISCOUNT'))
                 TextField(
                   controller: _discount,
                   keyboardType: _decimal,

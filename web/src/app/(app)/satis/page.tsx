@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTillView } from "@/lib/till";
+import { useAuth } from "@/lib/auth";
 import Image from "next/image";
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatCard, Table, Td, Th, useConfirm } from "@/components/ui";
 import { PosTerminal } from "@/components/sales/PosTerminal";
@@ -23,6 +24,13 @@ const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const num = (s: string) => (s.trim() === "" ? 0 : Number(s.replace(",", ".")));
 
 /** Satış: the point-of-sale terminal and the sales list with receipt, returns and cancel. */
+/** Kassa → Parametrlər: only the owner and members with TILL_SETTINGS; the others see why it is closed. */
+function SettingsOrLocked() {
+  const { isOwner, can } = useAuth();
+  if (isOwner || can("TILL_SETTINGS")) return <TillSettings />;
+  return <EmptyState title="Parametrlər bağlıdır" text="Kassa parametrlərini dəyişmək üçün mağaza sahibinin icazəsi lazımdır." />;
+}
+
 export default function SalesPage() {
   // the Windows kassa's home menu opens a tab directly (?tab=list / shifts / settings)
   const askedTab = useSearchParams().get("tab");
@@ -57,7 +65,7 @@ export default function SalesPage() {
           </button>
           <h1 className="font-serif text-2xl font-semibold text-navy-800">{titles[tab]}</h1>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto pr-1">{tab === "list" ? <SalesList /> : tab === "shifts" ? <ShiftList /> : <TillSettings />}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto pr-1">{tab === "list" ? <SalesList /> : tab === "shifts" ? <ShiftList /> : <SettingsOrLocked />}</div>
       </div>
     );
   }

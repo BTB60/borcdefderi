@@ -3,9 +3,10 @@ import Image from "next/image";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { bindThisTill, setTillSession, tillBinding } from "@/lib/till";
 import type { AuthResponse } from "@/lib/types";
 import { Alert, Button, Field, Input } from "@/components/ui";
 import { KartAppBadge, StoreBadges } from "@/components/StoreBadges";
@@ -20,11 +21,21 @@ export default function LoginPage() {
   // two-step login: after the password, the 6-digit code sent to the e-mail
   const [challenge, setChallenge] = useState<{ id: string; email: string } | null>(null);
   const [code, setCode] = useState("");
+  // HesabPro Kassa (Windows): signing in here binds the computer as the store's till
+  const [desktopApp, setDesktopApp] = useState(false);
+  const [bound, setBound] = useState(false);
+  useEffect(() => { setDesktopApp(!!window.hesabDesktop); setBound(!!window.hesabDesktop && !!tillBinding()); }, []);
 
-  function enter(res: AuthResponse) {
+  async function enter(res: AuthResponse) {
     signIn(res);
-    // the desktop till (HesabPro Kassa) opens straight on the sales screen
-    router.replace(window.hesabDesktop ? "/satis" : res.me.platformRole === "SUPER_ADMIN" ? "/admin" : res.me.platformRole === "SUPPORT_ADMIN" ? "/admin?tab=stores" : "/dashboard");
+    if (window.hesabDesktop) {
+      // HesabPro Kassa: this computer becomes the store's till; from now on cashiers come in with a PIN
+      try { await bindThisTill(); } catch { /* signed in anyway; it is bound on the next sign-in */ }
+      setTillSession(true);
+      router.replace("/kassa-menyu");
+      return;
+    }
+    router.replace(res.me.platformRole === "SUPER_ADMIN" ? "/admin" : res.me.platformRole === "SUPPORT_ADMIN" ? "/admin?tab=stores" : "/dashboard");
   }
 
   async function onSubmit(e: FormEvent) {
@@ -33,9 +44,9 @@ export default function LoginPage() {
     setBusy(true);
     try {
       if (challenge) {
-        enter(await api<AuthResponse>("/api/auth/login/verify", { method: "POST", json: { challengeId: challenge.id, code } }));
+        await enter(await api<AuthResponse>("/api/auth/login/verify", { method: "POST", json: { challengeId: challenge.id, code } }));
       } else {
-        enter(await api<AuthResponse>("/api/auth/login", { method: "POST", json: { email, password } }));
+        await enter(await api<AuthResponse>("/api/auth/login", { method: "POST", json: { email, password } }));
       }
     } catch (err) {
       if (err instanceof ApiError && err.code === "TWO_FACTOR_REQUIRED" && err.fields?.challengeId) {
@@ -79,7 +90,9 @@ export default function LoginPage() {
             <Image src="/logo.png" alt="HesabPro" width={800} height={392} priority className="h-12 w-auto" />
           </div>
           <h1 className="font-serif text-3xl font-semibold text-navy-800">Xoş gəlmisiniz</h1>
-          <p className="mt-2 text-sm text-slate-500">Hesabınıza daxil olun</p>
+          <p className="mt-2 text-sm text-slate-500">
+            {desktopApp ? "Bu kompüteri mağazanıza kassa kimi qoşmaq üçün bir dəfə daxil olun. Sonra kassirlər yalnız PIN ilə girəcək." : "Hesabınıza daxil olun"}
+          </p>
 
           <form onSubmit={onSubmit} className="mt-8 space-y-5" noValidate>
             {error && <Alert>{error}</Alert>}
@@ -111,6 +124,11 @@ export default function LoginPage() {
             </>)}
           </form>
 
+          {bound && (
+            <Link href="/kassa-giris" className="mt-6 block text-center text-sm font-medium text-navy-800 underline decoration-gold-500 underline-offset-4 hover:text-gold-600">
+              ← PIN ilə giriş
+            </Link>
+          )}
           <p className="mt-8 text-center text-sm text-slate-500">
             Mağazanız yoxdur?{" "}
             <Link href="/register" className="font-medium text-navy-800 underline decoration-gold-500 underline-offset-4 hover:text-gold-600">

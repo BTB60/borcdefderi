@@ -61,7 +61,7 @@ export default function Home() {
   const [contact, setContact] = useState<Contact | null>(null);
 
   useEffect(() => {
-    if (window.hesabDesktop) { router.replace("/satis"); return; } // the Windows till opens straight on the till
+    if (window.hesabDesktop) { router.replace("/kassa-menyu"); return; } // the Windows till opens straight on the till
     setSignedIn(!!getToken());
     api<Plan[]>("/api/public/plans")
       .then((l) => setPlans(l.filter((p) => p.active && !p.archived).sort((a, b) => a.sortOrder - b.sortOrder)))

@@ -1,18 +1,30 @@
 import type { Metadata, Viewport } from "next";
 import { AuthProvider } from "@/lib/auth";
+import { DEFAULT_DESCRIPTION, KEYWORDS, SITE_NAME, SITE_URL } from "@/lib/seo";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: "HesabPro — Borc və mühasibat idarəetməsi",
+    default: "HesabPro — kassa, satış, anbar və barkod proqramı",
     template: "%s · HesabPro",
   },
-  description: "Mağazalar üçün borc, ödəniş və mühasibat idarəetmə platforması.",
+  description: DEFAULT_DESCRIPTION,
+  keywords: KEYWORDS,
   applicationName: "HesabPro",
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    locale: "az_AZ",
+    title: "HesabPro — kassa, satış, anbar və barkod proqramı",
+    description: DEFAULT_DESCRIPTION,
+  },
+  twitter: { card: "summary_large_image", title: "HesabPro — kassa, satış, anbar və barkod proqramı", description: DEFAULT_DESCRIPTION },
   // iPhone: "Ana ekrana əlavə et" opens HesabPro full-screen like an app, with its own name and icon
   appleWebApp: { capable: true, title: "HesabPro", statusBarStyle: "default" },
   formatDetection: { telephone: false },
-  robots: { index: false, follow: false },
+  // the public pages are indexed; the signed-in app and private links get "noindex" from next.config.mjs and robots.ts
+  robots: { index: true, follow: true },
 };
 
 export const viewport: Viewport = {

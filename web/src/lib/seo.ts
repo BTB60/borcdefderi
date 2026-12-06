@@ -1,0 +1,76 @@
+/** Search-engine facts shared by the public pages: the site's address, its keywords and its structured data. */
+
+export const SITE_URL = "https://hesabpro.cloud";
+export const SITE_NAME = "HesabPro";
+
+/** What shop owners in Azerbaijan type into Google, in Azerbaijani and Russian. */
+export const KEYWORDS = [
+  "kassa proqramı",
+  "satış proqramı",
+  "anbar proqramı",
+  "barkod proqramı",
+  "market proqramı",
+  "mağaza proqramı",
+  "POS proqramı",
+  "POS sistemi",
+  "borc dəftəri",
+  "nisyə dəftəri",
+  "bonus kart proqramı",
+  "anbar uçotu",
+  "программа для кассы",
+  "программа для магазина",
+  "складской учёт",
+  "программа штрихкод",
+  "POS система Азербайджан",
+];
+
+export const DEFAULT_DESCRIPTION =
+  "HesabPro — Azərbaycan mağazaları üçün kassa, satış, anbar və barkod proqramı: borc (nisyə) dəftəri, bonus kartlar, Windows kassa və Android tətbiqi. Brauzerdə işləyir, quraşdırma lazım deyil.";
+
+export const ORGANIZATION_LD = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  "@id": `${SITE_URL}/#organization`,
+  name: SITE_NAME,
+  url: SITE_URL,
+  logo: `${SITE_URL}/logo.png`,
+};
+
+export const SOFTWARE_LD = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "@id": `${SITE_URL}/#software`,
+  name: SITE_NAME,
+  url: SITE_URL,
+  applicationCategory: "BusinessApplication",
+  applicationSubCategory: "POS, kassa və anbar proqramı",
+  operatingSystem: "Web, Windows, Android",
+  inLanguage: "az",
+  description: DEFAULT_DESCRIPTION,
+  image: `${SITE_URL}/logo.png`,
+  publisher: { "@id": `${SITE_URL}/#organization` },
+  featureList: [
+    "Satış kassası və barkod skaneri",
+    "Anbar qalığı, mal qəbulu və sayım",
+    "Müştəri borcları (nisyə dəftəri)",
+    "Bonus kartlar",
+    "Windows kassa proqramı və Android tətbiqi",
+    "Filiallar, işçilər və hesabatlar",
+  ],
+};
+
+export function faqLd(items: [string, string][]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: items.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
+  };
+}
+
+export function breadcrumbLd(trail: { name: string; path: string }[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: trail.map((t, i) => ({ "@type": "ListItem", position: i + 1, name: t.name, item: `${SITE_URL}${t.path}` })),
+  };
+}

@@ -3,8 +3,9 @@ import Link from "next/link";
 import { LegalPage } from "@/components/LegalPage";
 
 export const metadata: Metadata = {
-  title: "Məxfilik siyasəti — HesabPro",
+  title: { absolute: "Məxfilik siyasəti — HesabPro" },
   description: "HesabPro hansı məlumatları toplayır, nə üçün istifadə edir və necə qoruyur.",
+  alternates: { canonical: "/mexfilik" },
 };
 
 export default function PrivacyPage() {

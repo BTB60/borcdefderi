@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PlanCard } from "@/components/PlanCard";
+import { HomeSeo } from "@/components/seo/HomeSeo";
+import { SeoLinks } from "@/components/seo/SeoLinks";
 import { KartAppBadge, StoreBadges } from "@/components/StoreBadges";
 import { api, getToken } from "@/lib/api";
 import type { Contact, PeriodCode, Plan } from "@/lib/types";
@@ -76,6 +78,7 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-canvas text-navy-800">
+      <HomeSeo faq={FAQ} />
       <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/85 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
           <Link href="/" className="flex items-center gap-2.5">
@@ -207,6 +210,7 @@ export default function Home() {
       </section>
 
       <footer className="bg-navy-900 py-6 text-center text-xs text-white/50">
+        <SeoLinks className="mb-4 px-4 text-sm text-white/70" />
         © {new Date().getFullYear()} HesabPro · Borc, satış, anbar və kassa proqramı
         <div className="mt-2 flex justify-center gap-4">
           <Link href="/mexfilik" className="underline hover:text-white">Məxfilik siyasəti</Link>

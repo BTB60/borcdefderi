@@ -3,8 +3,9 @@ import Link from "next/link";
 import { LegalPage } from "@/components/LegalPage";
 
 export const metadata: Metadata = {
-  title: "Hesabın silinməsi — HesabPro",
+  title: { absolute: "Hesabın silinməsi — HesabPro" },
   description: "HesabPro hesabınızın və məlumatlarınızın silinməsini necə istəmək olar.",
+  alternates: { canonical: "/hesabi-sil" },
 };
 
 export default function DeleteAccountPage() {

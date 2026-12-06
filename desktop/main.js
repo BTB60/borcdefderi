@@ -347,6 +347,19 @@ if (!app.requestSingleInstanceLock()) {
     return clean;
   });
   ipcMain.handle("scale-weight", () => scaleReading);
+  // "Versiya" button in the till header: look for a new version now (it then downloads by itself, as at start)
+  ipcMain.handle("check-update", async () => {
+    const current = app.getVersion();
+    if (!updater) return { available: false, current, version: null, error: "Yeniləmə yalnız quraşdırılmış proqramda işləyir" };
+    if (updateStatus.state !== "idle") return { available: true, current, version: updateStatus.version };
+    try {
+      const r = await updater.checkForUpdates();
+      const v = r?.updateInfo?.version ?? null;
+      return { available: !!v && v !== current, current, version: v };
+    } catch {
+      return { available: false, current, version: null, error: "Yoxlamaq alınmadı, internetə baxın" };
+    }
+  });
   ipcMain.handle("install-update", () => {
     if (updateStatus.state === "ready" && updater) {
       // the till shows "Yenilənir…", then the app closes and the installer runs with its own progress window

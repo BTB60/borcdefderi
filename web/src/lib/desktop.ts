@@ -28,6 +28,8 @@ export interface DesktopBridge {
   /** App updates (missing in app versions older than this): download by themselves, then "Yenilə". */
   updateStatus?(): Promise<UpdateStatus>;
   installUpdate?(): Promise<boolean>;
+  /** Looks for a new app version now (missing in older app versions). */
+  checkUpdate?(): Promise<{ available: boolean; current: string; version: string | null; error?: string }>;
   onUpdate?(cb: (s: UpdateStatus) => void): () => void;
   /** Open with Windows. */
   getAutoStart?(): Promise<boolean>;

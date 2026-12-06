@@ -319,12 +319,27 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (kiosk && !kioskPage) router.replace("/kassa-menyu");
   }, [kiosk, kioskPage, router]);
-  // a till that was signed in before PIN sign-in existed: bind it now, so its next start asks for a PIN
+  // a till that was signed in before PIN sign-in existed: bind it now. A cashier with a PIN goes to the PIN screen
+  // at once; one without a PIN lands on the menu, which asks them to set one.
   useEffect(() => {
     if (!kiosk || !me?.storeId || isSuperAdmin || tillBinding()) return;
     setTillSession(true);
-    void bindThisTill().catch(() => undefined);
-  }, [kiosk, me?.storeId, isSuperAdmin]);
+    let gone = false;
+    void (async () => {
+      try {
+        await bindThisTill();
+        const { hasPin } = await api<{ hasPin: boolean }>("/api/profile/pin");
+        if (gone) return;
+        if (hasPin) {
+          setTillSession(false);
+          router.replace("/kassa-giris");
+        } else {
+          router.replace("/kassa-menyu");
+        }
+      } catch { /* offline or old server: keep selling, it is bound on a later start */ }
+    })();
+    return () => { gone = true; };
+  }, [kiosk, me?.storeId, isSuperAdmin, router]);
 
   const subscription = me?.subscription;
   const roleLabel = isSupportAdmin ? "Köməkçi admin" : isSuperAdmin ? "Platforma administratoru" : isOwner ? "Mağaza sahibi" : me?.jobTitle ? JOB_TITLE_LABEL[me.jobTitle] : "İşçi";

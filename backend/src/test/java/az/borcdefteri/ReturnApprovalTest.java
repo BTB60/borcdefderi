@@ -83,7 +83,7 @@ class ReturnApprovalTest extends IntegrationTestBase {
         activateSubscription(owner, "MONTHLY");
         String p = body(post(owner, "/api/products", Map.of("name", "Kofe", "purchasePrice", "6.00", "salePrice", "10.00",
                 "initialStock", "50")).andExpect(status().isCreated())).get("id").asText();
-        String kassir = cashier(owner, "SALES");
+        String kassir = cashier(owner, "SALES", "TILL_VOID"); // cancelling a sale needs TILL_VOID; the PIN rule comes on top
 
         // mandatory in every store: even a 10 AZN return of a cashier needs the manager, with no setting to turn it off
         String[] s1 = cashSale(kassir, p);

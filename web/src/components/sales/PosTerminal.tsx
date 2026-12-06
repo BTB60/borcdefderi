@@ -250,6 +250,13 @@ export function PosTerminal({ onSold, fill = false, scanner = false }: {
   const mayDiscount = can("TILL_DISCOUNT");
   const noDiscount = "Endirim etmək üçün mağaza sahibinin icazəsi lazımdır";
   const mayConfigure = isOwner || can("TILL_SETTINGS");
+  // more till actions the owner hands out one by one (the server checks the ones it can see)
+  const mayVoid = can("TILL_VOID");
+  const noVoid = "Malı çekdən silmək üçün mağaza sahibinin icazəsi lazımdır";
+  const mayCredit = can("SALES_CREDIT");
+  const noCredit = "Borca satmaq üçün mağaza sahibinin icazəsi lazımdır";
+  const mayDrawer = can("TILL_DRAWER");
+  const mayReprint = can("TILL_REPRINT");
   const app = desktop();
   const [pending, setPending] = useState(0);
   const [printers, setPrinters] = useState<{ name: string; isDefault: boolean }[]>([]);
@@ -383,8 +390,11 @@ Təşəkkür edirik!`;
     setCart((c) => c.map((l) => ({ ...l, price: String(priceOf(l.product, lv)) })));
   }
 
-  const setQty = (id: string, q: number) =>
+  const setQty = (id: string, q: number) => {
+    // taking a product off the receipt needs the owner's permission (the classic way to pocket a sale)
+    if (q <= 0 && !mayVoid) { setError(noVoid); return; }
     setCart((c) => (q <= 0 ? c.filter((l) => l.product.id !== id) : c.map((l) => (l.product.id === id ? { ...l, quantity: qtyText(q) } : l))));
+  };
   const patch = (id: string, v: Partial<Line>) => setCart((c) => c.map((l) => (l.product.id === id ? { ...l, ...v } : l)));
 
   // Enter: exact barcode / code (scanner) adds at once; otherwise the only match
@@ -499,7 +509,8 @@ Təşəkkür edirik!`;
   const over = credit < -0.004;
   const stockProblem = lines.find((l) => num(l.quantity) > l.product.stockQty);
   const needsCustomer = credit > 0.004 && !customer;
-  const canSell = !busy && cart.length > 0 && !over && !needsCustomer && !stockProblem && total >= 0;
+  const creditForbidden = credit > 0.004 && !mayCredit;
+  const canSell = !busy && cart.length > 0 && !over && !needsCustomer && !stockProblem && !creditForbidden && total >= 0;
 
   /**
    * Qarışıq ödəniş: bonus card + card + cash. The cashier writes the bonus and the card part;
@@ -578,6 +589,7 @@ Təşəkkür edirik!`;
     saveParked(rest);
   };
   const dropParked = (id: string) => {
+    if (!mayVoid) { setError(noVoid); return; }
     if (window.confirm("Gözləyən çek silinsin?")) saveParked(parked.filter((x) => x.id !== id));
   };
 
@@ -1007,7 +1019,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
             <button type="button" className={fkey} onClick={() => setFreeOpen(true)}>Sərbəst məbləğ<span className={keyHint}>barkodsuz</span></button>
             <button type="button" className={fkey} onClick={() => switchLevel(level === "RETAIL" ? "WHOLESALE" : "RETAIL")}>{level === "RETAIL" ? "Topdan" : "Pərakəndə"}<span className={keyHint}>qiymət</span></button>
             <button type="button" className={fkey} onClick={() => setShowNote((v) => !v)}>Qeyd<span className={keyHint}>çekə</span></button>
-            {app?.openDrawer ? <button type="button" className={fkey} onClick={() => void app.openDrawer?.()}>Qutunu aç<span className={keyHint}>pul qutusu</span></button> : null}
+            {app?.openDrawer && mayDrawer ? <button type="button" className={fkey} onClick={() => void app.openDrawer?.()}>Qutunu aç<span className={keyHint}>pul qutusu</span></button> : null}
             {app?.openCustomerDisplay ? <button type="button" className={fkey} onClick={() => void app.openCustomerDisplay?.()}>Müştəri ekranı<span className={keyHint}>2-ci monitor</span></button> : null}
             <button type="button" className={fkey} onClick={() => setShowKeys((v) => !v)}>Qısayollar<span className={keyHint}>F1</span></button>
             {parkedOpen && parked.length > 0 && (
@@ -1066,7 +1078,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
               className="flex h-10 items-center justify-center gap-2 rounded-xl bg-navy-800 px-3 font-semibold text-white hover:bg-navy-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 disabled:opacity-40">Kart <span className="text-[11px] font-medium text-white/60">F4</span></button>
             <button type="button" disabled={cart.length === 0 || busy} onClick={() => payWith("mixed")}
               className="h-10 rounded-xl bg-white font-semibold text-navy-800 ring-1 ring-slate-300 hover:ring-gold-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 disabled:opacity-40">Qarışıq</button>
-            <button type="button" disabled={cart.length === 0 || busy} onClick={() => payWith("credit")}
+            <button type="button" disabled={cart.length === 0 || busy || !mayCredit} title={mayCredit ? undefined : noCredit} onClick={() => payWith("credit")}
               className="h-10 rounded-xl bg-white font-semibold text-amber-700 ring-1 ring-amber-300 hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 disabled:opacity-40">Borca</button>
             <button type="button" disabled={cart.length === 0} onClick={() => { if (window.confirm("Çek ləğv edilsin? Səbətdəki bütün mallar silinəcək.")) { reset(); searchRef.current?.focus(); } }}
               className="col-span-2 h-10 rounded-xl bg-rose-600 font-semibold text-white hover:bg-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-800 disabled:opacity-40 lg:col-span-1">İmtina <span className="text-[11px] font-medium text-white/70">F8</span></button>
@@ -1196,7 +1208,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
               <button type="button" onClick={park} title="Çeki gözlət (F3) — müştəri qayıdanda yenidən açın"
                 className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/20">⏸ Gözlət</button>
             )}
-            {cart.length > 0 && <button type="button" onClick={reset} className="rounded-lg px-2.5 py-1 text-xs text-white/70 hover:bg-white/10 hover:text-white">Təmizlə</button>}
+            {cart.length > 0 && mayVoid && <button type="button" onClick={reset} className="rounded-lg px-2.5 py-1 text-xs text-white/70 hover:bg-white/10 hover:text-white">Təmizlə</button>}
           </div>
         </header>
         {parked.length > 0 && (
@@ -1426,6 +1438,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
               {customer ? <>{formatMoney(credit)} <b>{customer.name}</b> adlı müştərinin borcuna yazılacaq</> : <>Ödənilməyən {formatMoney(credit)} borca yazılır — yuxarıdan müştəri seçin</>}
             </p>
           )}
+          {creditForbidden && !over && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{noCredit}: çekin hamısını ödəyin.</p>}
           {over && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">Ödəniş yekundan {formatMoney(-credit)} çoxdur.</p>}
           {stockProblem && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">“{stockProblem.product.name}” anbarda kifayət deyil ({qtyText(stockProblem.product.stockQty)}).</p>}
           {error && <Alert>{error}</Alert>}
@@ -1445,7 +1458,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
           )}
           {fill || !mayConfigure ? (
             <div className="flex flex-wrap items-center gap-3 text-xs">
-              {app?.openDrawer && <button type="button" onClick={() => void app.openDrawer?.()} className="rounded-lg bg-white px-2.5 py-1 font-medium text-navy-800 ring-1 ring-slate-200 hover:ring-gold-500">💰 Qutunu aç</button>}
+              {app?.openDrawer && mayDrawer && <button type="button" onClick={() => void app.openDrawer?.()} className="rounded-lg bg-white px-2.5 py-1 font-medium text-navy-800 ring-1 ring-slate-200 hover:ring-gold-500">💰 Qutunu aç</button>}
               {fill && mayConfigure && <span className="text-slate-400">Printer, PIN, kilid və digər ayarlar — yuxarıda <b>⚙ Parametrlər</b></span>}
             </div>
           ) : (
@@ -1462,7 +1475,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
                   onChange={(e) => { setDrawerAuto(e.target.checked); void app.setDrawerAuto?.(e.target.checked); }} />
                 Nağd satışdan sonra pul qutusunu aç
               </label>
-              <button type="button" onClick={() => void app.openDrawer?.()} className="rounded-lg bg-white px-2.5 py-1 text-xs font-medium text-navy-800 ring-1 ring-slate-200 hover:ring-gold-500">💰 Qutunu aç</button>
+              {mayDrawer && <button type="button" onClick={() => void app.openDrawer?.()} className="rounded-lg bg-white px-2.5 py-1 text-xs font-medium text-navy-800 ring-1 ring-slate-200 hover:ring-gold-500">💰 Qutunu aç</button>}
             </div>
           )}
           {app && (
@@ -1621,6 +1634,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
               </div>
             )}
             {mode === "mixed" && mixedFields(true)}
+            {creditForbidden && !over && <p className="mt-3 text-sm text-rose-700">{noCredit}: çekin hamısını ödəyin.</p>}
             {over && <p className="mt-3 text-sm text-rose-700">Ödəniş yekundan çoxdur.</p>}
             </>)}
             {stockProblem && <p className="mt-3 text-sm text-rose-700">“{stockProblem.product.name}” anbarda kifayət deyil.</p>}
@@ -1634,7 +1648,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
         <Modal open title="Satış tamamlandı" onClose={() => { setDone(null); searchRef.current?.focus(); }}
           footer={<>
             {!done.offline && <Button variant="outline" onClick={() => void shareReceipt(done.sale)}>WhatsApp-a çek</Button>}
-            <Button variant="outline" onClick={() => printSale(done.sale, done.change, done.offline)}>{autoPrint ? "Çeki yenidən çap et" : "Çeki çap et"}</Button>
+            <Button variant="outline" disabled={autoPrint && !mayReprint} title={autoPrint && !mayReprint ? "Çeki təkrar çap etmək üçün mağaza sahibinin icazəsi lazımdır" : undefined} onClick={() => printSale(done.sale, done.change, done.offline)}>{autoPrint ? "Çeki yenidən çap et" : "Çeki çap et"}</Button>
             <Button variant="gold" autoFocus data-pos-next onClick={() => { setDone(null); setTimeout(() => searchRef.current?.focus(), 0); }}>Yeni satış <Kbd>Boşluq</Kbd></Button>
           </>}>
           <div className="text-center">

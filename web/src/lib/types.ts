@@ -1,7 +1,8 @@
 export type DebtType = "CUSTOMER_DEBT" | "COMPANY_RECEIVABLE" | "COMPANY_PAYABLE";
 export type DebtStatus = "OPEN" | "PARTIAL" | "PAID";
 export type PaymentMethod = "CASH" | "CARD" | "TRANSFER" | "OTHER";
-export type Permission = "CUSTOMER_DEBTS" | "COMPANY_RECEIVABLES" | "COMPANY_PAYABLES" | "REPORTS" | "CASH" | "EXPENSES" | "INVENTORY" | "SALES" | "TILL_SETTINGS" | "RETURN_APPROVE" | "TILL_LINE_EDIT" | "TILL_DISCOUNT";
+export type Permission = "CUSTOMER_DEBTS" | "COMPANY_RECEIVABLES" | "COMPANY_PAYABLES" | "REPORTS" | "CASH" | "EXPENSES" | "INVENTORY" | "SALES" | "TILL_SETTINGS" | "RETURN_APPROVE" | "TILL_LINE_EDIT" | "TILL_DISCOUNT"
+  | "TILL_VOID" | "TILL_DRAWER" | "SALES_CREDIT" | "COST_VIEW" | "SHIFT_CLOSE" | "TILL_REPRINT";
 
 export interface SubscriptionSummary {
   active: boolean;

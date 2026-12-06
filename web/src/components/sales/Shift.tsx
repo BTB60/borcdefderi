@@ -88,7 +88,9 @@ function ZReport({ r }: { r: ShiftReport }) {
  * `compact`: the same as small buttons for the dark header of the Windows kassa.
  */
 export function ShiftBar({ compact = false }: { compact?: boolean } = {}) {
-  const { me } = useAuth();
+  const { me, can } = useAuth();
+  // closing the shift (counting the drawer, the Z-report) needs the owner's permission
+  const mayClose = can("SHIFT_CLOSE");
   const [shift, setShift] = useState<ShiftReport | null | undefined>(undefined);
   const [mode, setMode] = useState<"open" | "close" | "z" | null>(null);
   const [cash, setCash] = useState("");
@@ -143,8 +145,9 @@ export function ShiftBar({ compact = false }: { compact?: boolean } = {}) {
             className="hidden items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-medium text-emerald-300 transition hover:bg-emerald-400/25 2xl:inline-flex">
             Növbə açıq · {shift.salesCount} satış
           </button>
-          <button type="button" onClick={() => { setError(null); setCash(""); setMode("close"); }}
-            className="flex h-10 items-center whitespace-nowrap rounded-xl border border-white/15 px-3 text-sm text-white/80 transition hover:border-gold-500 hover:text-gold-400">
+          <button type="button" disabled={!mayClose} title={mayClose ? undefined : "Növbəni bağlamaq üçün mağaza sahibinin icazəsi lazımdır"}
+            onClick={() => { setError(null); setCash(""); setMode("close"); }}
+            className="flex h-10 disabled:cursor-not-allowed disabled:opacity-40 items-center whitespace-nowrap rounded-xl border border-white/15 px-3 text-sm text-white/80 transition hover:border-gold-500 hover:text-gold-400">
             Növbəni bağla
           </button>
         </>
@@ -168,7 +171,8 @@ export function ShiftBar({ compact = false }: { compact?: boolean } = {}) {
         )}
         <div className="flex gap-2">
           {shift && <Button variant="ghost" className="px-3 py-1.5" onClick={() => { load(); setClosed(shift); setMode("z"); }}>X-hesabat</Button>}
-          <Button variant={shift ? "outline" : "gold"} className="px-3 py-1.5" onClick={() => { setError(null); setCash(""); setMode(shift ? "close" : "open"); }}>
+          <Button variant={shift ? "outline" : "gold"} className="px-3 py-1.5" disabled={!!shift && !mayClose}
+            title={shift && !mayClose ? "Növbəni bağlamaq üçün mağaza sahibinin icazəsi lazımdır" : undefined} onClick={() => { setError(null); setCash(""); setMode(shift ? "close" : "open"); }}>
             {shift ? "Növbəni bağla" : "Növbəni aç"}
           </Button>
         </div>

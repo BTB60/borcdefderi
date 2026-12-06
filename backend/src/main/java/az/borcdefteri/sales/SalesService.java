@@ -171,6 +171,54 @@ public class SalesService {
     /** Giving a discount (on a line or on the receipt, beyond the customer's standing one) needs this permission. */
     public static final String PERM_DISCOUNT = "TILL_DISCOUNT";
 
+    /** Taking a product off the receipt, or cancelling a whole sale, needs this permission. */
+    public static final String PERM_VOID = "TILL_VOID";
+
+    /** Selling on credit (all or part of the receipt written to the customer's debt) needs this permission. */
+    public static final String PERM_CREDIT = "SALES_CREDIT";
+
+    /** Seeing purchase prices / cost of sales; those who run the stock or read the reports see it anyway. */
+    public static final String PERM_COST = "COST_VIEW";
+
+    /** Printing or sending a receipt again (one's own receipt in the first minutes after the sale is free). */
+    public static final String PERM_REPRINT = "TILL_REPRINT";
+
+    private static final java.time.Duration FIRST_PRINT = java.time.Duration.ofMinutes(10);
+
+    public static boolean seesCost(CurrentMember m) {
+        return m.has(PERM_COST) || m.has(az.borcdefteri.inventory.InventoryService.PERM_INVENTORY) || m.has("REPORTS");
+    }
+
+    /** The sale as the caller may see it: without the cost for those who may not see the cost. */
+    public Sale view(Sale s) {
+        CurrentMember m = tenant.requireBusinessMember();
+        if (seesCost(m)) return s;
+        List<Item> items = s.items().stream().map(i -> new Item(i.id(), i.productId(), i.name(), i.quantity(), i.unitPrice(),
+                i.discount(), i.lineTotal(), null, i.returnedQty(), i.unit(), i.serials(), i.warrantyMonths())).toList();
+        return new Sale(s.id(), s.number(), s.customerId(), s.customerName(), s.customerCode(), s.status(), s.subtotal(),
+                s.discount(), s.total(), s.paidCash(), s.paidCard(), s.creditAmount(), s.returnedAmount(), null, s.debtId(),
+                s.soldOn(), s.note(), s.createdByName(), s.createdAt(), items, s.returns(), s.createdBy(), s.bonusUsed(),
+                s.bonusEarned(), s.priceLevel());
+    }
+
+    public SalePage view(SalePage p) {
+        CurrentMember m = tenant.requireBusinessMember();
+        if (seesCost(m)) return p;
+        return new SalePage(p.items().stream().map(this::view).toList(), p.total(), p.sum(), p.page(), p.size());
+    }
+
+    /** The sale whose receipt is printed or sent: again (later, or someone else's) only with the permission. */
+    public Sale forReceipt(UUID id) {
+        CurrentMember m = requireSales();
+        Sale s = load(m.storeId(), id);
+        boolean firstPrint = m.userId().equals(s.createdBy()) && s.createdAt() != null
+                && s.createdAt().isAfter(OffsetDateTime.now().minus(FIRST_PRINT));
+        if (!firstPrint && !m.has(PERM_REPRINT)) {
+            throw ApiException.forbidden("REPRINT_FORBIDDEN", "Çeki təkrar çap etmək üçün mağaza sahibinin icazəsi lazımdır");
+        }
+        return s;
+    }
+
     private static ApiException discountForbidden() {
         return ApiException.forbidden("DISCOUNT_FORBIDDEN", "Endirim etmək üçün mağaza sahibinin icazəsi lazımdır");
     }
@@ -263,6 +311,9 @@ public class SalesService {
             throw ApiException.badRequest("CUSTOMER_REQUIRED", "Borcla və ya qismən ödənişli satış üçün müştəri seçin");
         }
 
+        if (credit.signum() > 0 && !m.has(PERM_CREDIT)) {
+            throw ApiException.forbidden("CREDIT_FORBIDDEN", "Borca satmaq üçün mağaza sahibinin icazəsi lazımdır: çekin hamısını ödəyin");
+        }
         if (credit.signum() > 0) checkCreditLimit(m, req.customerId(), credit, Boolean.TRUE.equals(req.allowOverLimit()));
 
         BigDecimal bonusEarned = req.customerId() == null ? Money.zero() : bonus.earnedFor(m.storeId(), req.customerId(), paid);
@@ -371,6 +422,9 @@ public class SalesService {
     @Transactional
     public Sale cancel(UUID saleId, CancelRequest req) {
         CurrentMember m = requireSales();
+        if (!m.has(PERM_VOID)) {
+            throw ApiException.forbidden("VOID_FORBIDDEN", "Satışı ləğv etmək üçün mağaza sahibinin icazəsi lazımdır");
+        }
         Sale sale = lock(m.storeId(), saleId);
         if (!m.isOwner() && !m.userId().equals(sale.createdBy())) {
             throw ApiException.forbidden("NOT_YOUR_OPERATION", "Yalnız özünüzün etdiyi satışı ləğv edə bilərsiniz");

@@ -170,7 +170,9 @@ class _SalesScreenState extends State<SalesScreen> {
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: const Icon(Icons.receipt_long_outlined), title: const Text('Çek'), onTap: () => Navigator.pop(ctx, 'receipt')),
+          // printing / sending an old receipt again needs the owner's permission
+          if (widget.session.me!.can('TILL_REPRINT'))
+            ListTile(leading: const Icon(Icons.receipt_long_outlined), title: const Text('Çek'), onTap: () => Navigator.pop(ctx, 'receipt')),
           ListTile(
             leading: const Icon(Icons.description_outlined),
             title: const Text('Qaimə-faktura (A4)'),
@@ -572,6 +574,10 @@ class _NewSaleScreenState extends State<NewSaleScreen> {
       setState(() => _error = 'Ödənilməyən ${formatMoney(_credit)} üçün müştəri seçin');
       return;
     }
+    if (_credit > 0 && !widget.session.me!.can('SALES_CREDIT')) {
+      setState(() => _error = 'Borca satmaq üçün mağaza sahibinin icazəsi lazımdır: çekin hamısını ödəyin');
+      return;
+    }
     final change = _change;
     setState(() {
       _busy = true;
@@ -794,7 +800,8 @@ class _NewSaleScreenState extends State<NewSaleScreen> {
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     IconButton(
                       tooltip: l.qty > 1 ? 'Azalt' : 'Səbətdən çıxar',
-                      onPressed: () => setState(() => l.qty > 1 ? l.qty -= 1 : _cart.remove(l)),
+                      // taking a product off the receipt needs the owner's permission
+                      onPressed: l.qty > 1 || widget.session.me!.can('TILL_VOID') ? () => setState(() => l.qty > 1 ? l.qty -= 1 : _cart.remove(l)) : null,
                       icon: Icon(l.qty > 1 ? Icons.remove : Icons.delete_outline, color: l.qty > 1 ? navy : Colors.red.shade700),
                     ),
                     Text(_amount(l.qty), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
@@ -887,7 +894,7 @@ class _NewSaleScreenState extends State<NewSaleScreen> {
               _cashManual = false;
             }),
           ),
-          ActionChip(
+          if (widget.session.me!.can('SALES_CREDIT')) ActionChip(
             avatar: const Icon(Icons.person_outline, size: 18),
             label: const Text('Tam borca'),
             onPressed: () => setState(() {

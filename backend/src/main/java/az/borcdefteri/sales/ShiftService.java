@@ -52,6 +52,9 @@ public class ShiftService {
         this.notifications = notifications;
     }
 
+    /** Closing a shift (counting the drawer, the Z-report) needs this permission. */
+    public static final String PERM_CLOSE = "SHIFT_CLOSE";
+
     private CurrentMember requireSales() {
         return tenant.requirePermission(SalesService.PERM_SALES);
     }
@@ -79,6 +82,9 @@ public class ShiftService {
     @Transactional
     public Report close(UUID id, CloseRequest req) {
         CurrentMember m = requireSales();
+        if (!m.has(PERM_CLOSE)) {
+            throw ApiException.forbidden("SHIFT_CLOSE_FORBIDDEN", "Növbəni bağlamaq üçün mağaza sahibinin icazəsi lazımdır");
+        }
         var row = jdbc.sql("SELECT user_id, closed_at FROM cash_shifts WHERE id = :id AND store_id = :s FOR UPDATE")
                 .param("id", id).param("s", m.storeId())
                 .query((rs, n) -> new Object[]{rs.getObject("user_id", UUID.class), rs.getObject("closed_at", OffsetDateTime.class)})

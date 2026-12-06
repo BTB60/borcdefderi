@@ -130,6 +130,24 @@ public class InventoryService {
         return tenant.requirePermission(PERM_INVENTORY);
     }
 
+    /** The product as the caller may see it: no purchase price / stock cost for those who may not see the cost. */
+    public Product view(Product p) {
+        CurrentMember m = tenant.requireBusinessMember();
+        return az.borcdefteri.sales.SalesService.seesCost(m) ? p : hideCost(p);
+    }
+
+    public List<Product> view(List<Product> ps) {
+        CurrentMember m = tenant.requireBusinessMember();
+        return az.borcdefteri.sales.SalesService.seesCost(m) ? ps : ps.stream().map(InventoryService::hideCost).toList();
+    }
+
+    private static Product hideCost(Product p) {
+        return new Product(p.id(), p.code(), p.barcode(), p.name(), p.categoryId(), p.categoryName(), p.supplierId(),
+                p.supplierName(), p.unit(), null, p.salePrice(), p.stockQty(), p.minStock(), p.active(), p.lowStock(),
+                p.outOfStock(), p.hasImage(), null, p.stockSaleValue(), p.version(), p.oldPrice(), p.wholesalePrice(),
+                p.trackSerial(), p.warrantyMonths(), p.parentId(), p.variantSize(), p.variantColor(), p.variantCount());
+    }
+
     /** Sales staff may read products (to sell) without managing the stock. */
     private CurrentMember requireRead() {
         CurrentMember m = tenant.requireBusinessMember();
@@ -208,6 +226,7 @@ public class InventoryService {
 
     public Summary summary() {
         CurrentMember m = requireRead();
+        boolean cost = az.borcdefteri.sales.SalesService.seesCost(m);
         return jdbc.sql("""
                 SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE active) AS act,
                        COUNT(*) FILTER (WHERE active AND stock_qty <= min_stock) AS low,
@@ -216,7 +235,7 @@ public class InventoryService {
                        COALESCE(SUM(ROUND(stock_qty * sale_price, 2)), 0) AS sale
                 FROM products WHERE store_id = :s""").param("s", m.storeId())
                 .query((rs, n) -> new Summary(rs.getLong("n"), rs.getLong("act"), rs.getLong("low"), rs.getLong("out_"),
-                        Money.of(rs.getBigDecimal("cost")), Money.of(rs.getBigDecimal("sale")))).single();
+                        cost ? Money.of(rs.getBigDecimal("cost")) : null, Money.of(rs.getBigDecimal("sale")))).single();
     }
 
     @Transactional

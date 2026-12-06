@@ -40,7 +40,9 @@ export const ORGANIZATION_LD = {
   "@id": `${SITE_URL}/#organization`,
   name: SITE_NAME,
   url: SITE_URL,
-  logo: `${SITE_URL}/logo.png`,
+  // square logo: Google shows it next to the brand (knowledge panel); it must be at least 112×112 and look right on white
+  logo: { "@type": "ImageObject", url: `${SITE_URL}/logo-512.png`, width: 512, height: 512 },
+  image: `${SITE_URL}/logo-512.png`,
   // the brand's own profiles: tells Google that hesabpro.cloud and @hesabpro_cloud are the same HesabPro
   // (and not hesabpro.com / hesab.pro / hisabpro.com, which are other companies)
   sameAs: ["https://www.instagram.com/hesabpro_cloud/"],

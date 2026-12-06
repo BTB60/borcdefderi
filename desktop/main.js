@@ -155,7 +155,8 @@ function openCustomerDisplay() {
 
 // ---------- app updates ----------
 // A new version downloads by itself in the background; when it is ready the till shows a "Yenilə" button
-// (state goes to the page through "update-status"). Checked at start and every 4 hours.
+// (state goes to the page through "update-status"). Checked at start, every 10 minutes and when the window comes
+// back to the front, so the version button lights up soon after a new version is published.
 
 let updater = null;
 let updateStatus = { state: "idle", version: null, percent: 0 };
@@ -175,9 +176,15 @@ function startUpdater() {
   updater.on("download-progress", (p) => setUpdate({ state: "downloading", percent: Math.round(p.percent) }));
   updater.on("update-downloaded", (i) => setUpdate({ state: "ready", version: i.version, percent: 100 }));
   updater.on("error", () => { if (updateStatus.state !== "ready") setUpdate({ state: "idle" }); });
-  const check = () => updater.checkForUpdates().catch(() => undefined);
+  let lastCheck = 0;
+  const check = () => {
+    if (updateStatus.state !== "idle") return; // already downloading / ready / installing
+    lastCheck = Date.now();
+    updater.checkForUpdates().catch(() => undefined);
+  };
   check();
-  setInterval(check, 4 * 60 * 60 * 1000);
+  setInterval(check, 10 * 60 * 1000);
+  win?.on("focus", () => { if (Date.now() - lastCheck > 2 * 60 * 1000) check(); });
 }
 
 // ---------- sales made without internet ----------

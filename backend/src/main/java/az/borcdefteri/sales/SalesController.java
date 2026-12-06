@@ -66,7 +66,7 @@ public class SalesController {
     @PostMapping("/sales")
     @ResponseStatus(HttpStatus.CREATED)
     public SalesService.Sale create(@Valid @RequestBody SalesService.SaleRequest req) {
-        return sales.create(req);
+        return sales.view(sales.create(req));
     }
 
     @GetMapping("/sales")
@@ -78,28 +78,28 @@ public class SalesController {
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
-        return sales.list(from, to, q, customerId, status, page, size);
+        return sales.view(sales.list(from, to, q, customerId, status, page, size));
     }
 
     @GetMapping("/sales/{id}")
     public SalesService.Sale get(@PathVariable UUID id) {
-        return sales.get(id);
+        return sales.view(sales.get(id));
     }
 
     @PostMapping("/sales/{id}/returns")
     public SalesService.Sale returnItems(@PathVariable UUID id, @Valid @RequestBody SalesService.ReturnRequest req) {
-        return sales.returnItems(id, req);
+        return sales.view(sales.returnItems(id, req));
     }
 
     @PostMapping("/sales/{id}/cancel")
     public SalesService.Sale cancel(@PathVariable UUID id, @Valid @RequestBody(required = false) SalesService.CancelRequest req) {
-        return sales.cancel(id, req);
+        return sales.view(sales.cancel(id, req));
     }
 
     /** A link to this sale's receipt that the customer can open without signing in (sent over WhatsApp / SMS). */
     @GetMapping("/sales/{id}/share-link")
     public java.util.Map<String, String> shareLink(@PathVariable UUID id) {
-        sales.get(id); // access check: the caller's store and the SALES permission
+        sales.forReceipt(id); // access check: the caller's store, SALES, and TILL_REPRINT for a later / someone else's receipt
         return java.util.Map.of("url", links.saleUrl(id));
     }
 

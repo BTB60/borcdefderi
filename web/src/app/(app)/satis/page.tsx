@@ -199,6 +199,9 @@ function SaleModal({ sale, onClose, onChanged }: { sale: Sale; onClose: () => vo
   // a return above the store's limit needs a manager's PIN or card: the dialog asks and sends the request again
   const approval = useReturnApproval();
   const active = sale.status === "COMPLETED";
+  // printing an old receipt again needs the owner's permission
+  const { can } = useAuth();
+  const mayReprint = can("TILL_REPRINT");
 
   async function withApproval(send: (pin: string | null) => Promise<Sale>, fallback: string) {
     setBusy(true);
@@ -236,7 +239,7 @@ function SaleModal({ sale, onClose, onChanged }: { sale: Sale; onClose: () => vo
   return (
     <Modal open size="xl" title={`Satış ${sale.number}`} onClose={onClose}
       footer={<>
-        <Button variant="outline" onClick={() => openProtected(`/api/sales/${sale.id}/receipt`)}>Çek (PDF)</Button>
+        {mayReprint && <Button variant="outline" onClick={() => openProtected(`/api/sales/${sale.id}/receipt`)}>Çek (PDF)</Button>}
         <Button variant="outline" onClick={() => openProtected(`/api/sales/${sale.id}/invoice`)}>Qaimə-faktura</Button>
         {active && openItems.length > 0 && <Button variant="danger" disabled={busy} onClick={returnAll}>↩ Bütün çeki qaytar</Button>}
         <Button variant="ghost" onClick={onClose}>Bağla</Button>

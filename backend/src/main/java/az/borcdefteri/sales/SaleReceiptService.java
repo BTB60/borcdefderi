@@ -78,7 +78,7 @@ public class SaleReceiptService {
     }
 
     public ExportFile receipt(UUID saleId) {
-        return render(sales.get(saleId));
+        return render(sales.forReceipt(saleId));
     }
 
     /** For the public link sent to the customer (the link's token was checked by the caller). */

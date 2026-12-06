@@ -52,7 +52,7 @@ public class InventoryController {
                                                    @RequestParam(required = false) UUID categoryId,
                                                    @RequestParam(required = false) String stock,
                                                    @RequestParam(required = false) Boolean active) {
-        return inventory.products(q, categoryId, stock, active);
+        return inventory.view(inventory.products(q, categoryId, stock, active));
     }
 
     @GetMapping("/products/summary")
@@ -62,23 +62,23 @@ public class InventoryController {
 
     @GetMapping("/products/free-item")
     public InventoryService.Product freeItem() {
-        return inventory.freeItem();
+        return inventory.view(inventory.freeItem());
     }
 
     @GetMapping("/products/by-code/{code}")
     public InventoryService.Product byCode(@PathVariable String code) {
-        return inventory.byBarcode(code);
+        return inventory.view(inventory.byBarcode(code));
     }
 
     @GetMapping("/products/{id}")
     public InventoryService.Product product(@PathVariable UUID id) {
-        return inventory.product(id);
+        return inventory.view(inventory.product(id));
     }
 
     /** Ölçü / rəng variantları of a model product. */
     @GetMapping("/products/{id}/variants")
     public List<InventoryService.Product> variants(@PathVariable UUID id) {
-        return inventory.variants(id);
+        return inventory.view(inventory.variants(id));
     }
 
     @PostMapping("/products/{id}/variants")

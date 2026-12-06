@@ -115,7 +115,7 @@ class ShiftCardState extends State<ShiftCard> {
           }),
           FilledButton(
             style: FilledButton.styleFrom(visualDensity: VisualDensity.compact, backgroundColor: open ? navy : gold, foregroundColor: open ? Colors.white : navy),
-            onPressed: open ? _close : _open,
+            onPressed: open ? (widget.session.me!.can('SHIFT_CLOSE') ? _close : null) : _open,
             child: Text(open ? 'Bağla' : 'Aç'),
           ),
         ]),

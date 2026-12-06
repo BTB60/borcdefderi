@@ -42,6 +42,12 @@ const permissionLabels = {
   'RETURN_APPROVE': 'Qaytarmanı təsdiq (menecer)',
   'TILL_LINE_EDIT': 'Kassada malın qiymətini dəyişmək',
   'TILL_DISCOUNT': 'Kassada endirim etmək',
+  'TILL_VOID': 'Malı çekdən silmək və satışı ləğv etmək',
+  'TILL_DRAWER': 'Pul qutusunu satışsız açmaq',
+  'SALES_CREDIT': 'Borca (nisyə) satmaq',
+  'COST_VIEW': 'Maya dəyərini (alış qiymətini) görmək',
+  'SHIFT_CLOSE': 'Növbəni bağlamaq (Z-hesabat)',
+  'TILL_REPRINT': 'Çeki təkrar çap etmək',
 };
 
 /// Sections a package may include (every menu section except the subscription page), in menu order.
@@ -80,10 +86,10 @@ const jobTitleLabels = {
 
 /// Permissions a job starts with; the owner can still tick / untick each one.
 const jobTitlePermissions = {
-  'CASHIER': ['SALES', 'CASH', 'CUSTOMER_DEBTS'],
+  'CASHIER': ['SALES', 'CASH', 'CUSTOMER_DEBTS', 'SHIFT_CLOSE'],
   'STOREKEEPER': ['INVENTORY'],
   'ACCOUNTANT': ['REPORTS', 'CASH', 'EXPENSES', 'CUSTOMER_DEBTS', 'COMPANY_RECEIVABLES', 'COMPANY_PAYABLES'],
-  'SELLER': ['SALES', 'CUSTOMER_DEBTS'],
+  'SELLER': ['SALES', 'CUSTOMER_DEBTS', 'SHIFT_CLOSE'],
   'COURIER': <String>[],
   'OTHER': <String>[],
 };

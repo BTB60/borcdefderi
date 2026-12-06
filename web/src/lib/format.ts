@@ -68,6 +68,12 @@ export const PERMISSION_LABEL: Record<Permission, string> = {
   RETURN_APPROVE: "Qaytarmanı təsdiq (menecer)",
   TILL_LINE_EDIT: "Kassada malın qiymətini dəyişmək",
   TILL_DISCOUNT: "Kassada endirim etmək",
+  TILL_VOID: "Malı çekdən silmək və satışı ləğv etmək",
+  TILL_DRAWER: "Pul qutusunu satışsız açmaq",
+  SALES_CREDIT: "Borca (nisyə) satmaq",
+  COST_VIEW: "Maya dəyərini (alış qiymətini) görmək",
+  SHIFT_CLOSE: "Növbəni bağlamaq (Z-hesabat)",
+  TILL_REPRINT: "Çeki təkrar çap etmək",
 };
 
 export const SUBSCRIPTION_STATUS_LABEL: Record<string, string> = {
@@ -103,10 +109,10 @@ export const JOB_TITLE_LABEL: Record<import("./types").JobTitle, string> = {
 
 /** Permissions a job starts with; the owner can still change each one. */
 export const JOB_TITLE_PERMISSIONS: Record<import("./types").JobTitle, import("./types").Permission[]> = {
-  CASHIER: ["SALES", "CASH", "CUSTOMER_DEBTS"],
+  CASHIER: ["SALES", "CASH", "CUSTOMER_DEBTS", "SHIFT_CLOSE"],
   STOREKEEPER: ["INVENTORY"],
   ACCOUNTANT: ["REPORTS", "CASH", "EXPENSES", "CUSTOMER_DEBTS", "COMPANY_RECEIVABLES", "COMPANY_PAYABLES"],
-  SELLER: ["SALES", "CUSTOMER_DEBTS"],
+  SELLER: ["SALES", "CUSTOMER_DEBTS", "SHIFT_CLOSE"],
   // a courier sees only the deliveries given to them (Çatdırılma), no other section
   COURIER: [],
   OTHER: [],

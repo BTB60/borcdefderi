@@ -177,6 +177,35 @@ function KioskHeader({ store, name, role, onSignOut, onHome, onTill = false }: {
     app.updateStatus().then(setUpdate).catch(() => undefined);
     return app.onUpdate(setUpdate);
   }, []);
+  // a new version of the site (the till's screens): the server's /build-id differs from the one this page was built with
+  const [siteUpdate, setSiteUpdate] = useState(false);
+  useEffect(() => {
+    const mine = process.env.NEXT_PUBLIC_BUILD_ID;
+    if (!mine) return;
+    const check = () => {
+      fetch("/build-id", { cache: "no-store" })
+        .then((r) => (r.ok ? r.text() : null))
+        .then((id) => { if (id && id.trim() && id.trim() !== mine) setSiteUpdate(true); })
+        .catch(() => undefined);
+    };
+    check();
+    const t = setInterval(check, 60_000);
+    window.addEventListener("focus", check);
+    return () => { clearInterval(t); window.removeEventListener("focus", check); };
+  }, []);
+  const appReady = update?.state === "ready";
+  const fresh = appReady || siteUpdate;
+  function refreshApp() {
+    if (appReady && update) {
+      if (!window.confirm(`Yeni versiya ${update.version ?? ""} quraşdırılsın? Proqram bağlanıb yenidən açılacaq. Açıq çek varsa, əvvəlcə onu bitirin.`)) return;
+      // older app versions install silently and do not say anything: show it here first
+      setUpdate({ ...update, state: "installing" });
+      setTimeout(() => { void desktop()?.installUpdate?.(); }, 1500);
+      return;
+    }
+    if (!window.confirm("Tətbiq yenilənsin? Açıq çek varsa, əvvəlcə onu bitirin.")) return;
+    window.location.reload();
+  }
   const initials = name.split(" ").map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
   return (
     <header className="relative flex h-16 shrink-0 items-center justify-between gap-4 bg-gradient-to-r from-navy-900 via-navy-800 to-navy-700 px-5 text-white shadow-lg">
@@ -220,16 +249,20 @@ function KioskHeader({ store, name, role, onSignOut, onHome, onTill = false }: {
             Yenilənir…<span className="hidden xl:inline">&nbsp;proqram bağlanıb yenidən açılacaq</span>
           </span>
         )}
-        {update?.state === "ready" && (
-          <button onClick={() => {
-            // older app versions install silently and do not say anything: show it here first
-            setUpdate({ ...update, state: "installing" });
-            setTimeout(() => { void desktop()?.installUpdate?.(); }, 1500);
-          }}
-            title={`Yeni versiya ${update.version ?? ""} hazırdır — proqram bağlanıb yenidən açılacaq`}
-            className="flex h-10 items-center gap-2 rounded-xl bg-gold-500 px-4 text-sm font-semibold text-navy-900 shadow-glow transition hover:bg-gold-400">
+        {update?.state !== "installing" && (
+          <button type="button" onClick={refreshApp}
+            title={appReady ? `Yeni versiya ${update?.version ?? ""} hazırdır, quraşdırmaq üçün basın` : siteUpdate ? "Yeni versiya var, yeniləmək üçün basın" : "Tətbiqi yenilə"}
+            aria-label={fresh ? "Yeni versiya var, tətbiqi yenilə" : "Tətbiqi yenilə"}
+            className={cx("relative flex h-10 items-center gap-2 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400",
+              fresh ? "bg-gold-500 text-navy-900 shadow-[0_0_18px_rgba(214,173,96,0.75)] hover:bg-gold-400" : "border border-white/15 text-white/80 hover:border-gold-500 hover:text-gold-400")}>
+            {fresh && (
+              <span className="absolute -right-1 -top-1 flex h-3 w-3">
+                <span className="absolute inline-flex h-full w-full rounded-full bg-gold-300 opacity-75 motion-safe:animate-ping" />
+                <span className="relative inline-flex h-3 w-3 rounded-full bg-white ring-2 ring-gold-500" />
+              </span>
+            )}
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5" /></svg>
-            Yenilə{update.version ? ` (v${update.version})` : ""}
+            <span className={fresh ? "" : "hidden 2xl:inline"}>{fresh ? (appReady && update?.version ? `Yenilə (v${update.version})` : "Yenilə") : "Yenilə"}</span>
           </button>
         )}
         <span className={cx("hidden items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium sm:inline-flex",

@@ -1,7 +1,7 @@
 "use client";
 
 import { createPortal } from "react-dom";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyEvent, type ReactNode } from "react";
 import { Alert, Button, Modal, cx } from "@/components/ui";
 import { API_URL, ApiError, api, getToken, openProtected } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -219,6 +219,8 @@ export function PosTerminal({ onSold, fill = false, scanner = false }: {
   const [last, setLast] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [browse, setBrowse] = useState(false);
+  // the product list under the barcode field: ↑/↓ move this highlight, Enter adds the highlighted product
+  const [hi, setHi] = useState(-1);
   const [parkedOpen, setParkedOpen] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   const [labelsOpen, setLabelsOpen] = useState(false);
@@ -382,6 +384,12 @@ Təşəkkür edirik!`;
   // Enter: exact barcode / code (scanner) adds at once; otherwise the only match
   async function onSearchEnter(e: FormEvent) {
     e.preventDefault();
+    const listOpen = browse || (search.trim() !== "" && !/^\d+$/.test(search.trim()));
+    if (scanner && listOpen && hi >= 0 && visible[hi]) {
+      const p = visible[hi];
+      if (p.stockQty > 0) { pick(p, takeQty()); setSearch(""); setBrowse(false); setHi(-1); }
+      return;
+    }
     const q = cleanCode(search);
     if (!q) return;
     const exact = (products ?? []).find((p) => p.barcode === q || p.code.toLowerCase() === q.toLowerCase())
@@ -691,7 +699,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
       }
       if (e.key === "F1") { e.preventDefault(); setShowKeys((v) => !v); }
       // F2: the product list opens under the barcode field (Cədvəl view), the same as the "Məhsul" key
-      else if (e.key === "F2") { e.preventDefault(); setBrowse(true); searchRef.current?.focus(); searchRef.current?.select(); }
+      else if (e.key === "F2") { e.preventDefault(); setBrowse(true); setHi(0); searchRef.current?.focus(); searchRef.current?.select(); }
       else if (e.key === "F3") { e.preventDefault(); if (!st.payOpen) parkRef.current(); }
       else if (e.key === "F4") { e.preventDefault(); if (!st.payOpen) openPay("card"); }
       else if (e.key === "F6") { e.preventDefault(); discountRef.current?.focus(); discountRef.current?.select(); }
@@ -705,7 +713,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
         if (st.payOpen) void submitRef.current();
         else openPay();
       }
-      else if (e.key === "Escape" && document.activeElement === searchRef.current) { setSearch(""); setBrowse(false); }
+      else if (e.key === "Escape" && document.activeElement === searchRef.current) { setSearch(""); setBrowse(false); setHi(-1); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -741,6 +749,15 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
    * the quantity for the next item; the receipt as a full-width table; the function keys, the totals and the
    * payment keys at the bottom. Same receipt, payment, bonus and printing as the catalogue view.
    */
+  /** ← / → in the empty barcode field: edit the selected (last scanned) line's quantity or price. */
+  function editLine(id: string, which: "qty" | "price") {
+    const el = document.querySelector<HTMLElement>(`[data-line="${CSS.escape(id)}"][data-edit="${which}"]`);
+    if (el instanceof HTMLInputElement) { el.focus(); el.select(); } else el?.click(); // weighed / IMEI: their window
+  }
+  const backToScan = (e: ReactKeyEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); searchRef.current?.focus(); }
+  };
+
   function scannerView() {
     const lastProduct = last ? cart.find((l) => l.product.id === last)?.product ?? null : null;
     const fkey = "flex h-10 items-center justify-between gap-2 rounded-lg bg-white px-3 text-left text-[13px] font-semibold leading-tight text-navy-800 ring-1 ring-slate-200 transition hover:bg-navy-800 hover:text-white hover:ring-navy-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 disabled:opacity-40 disabled:hover:bg-white disabled:hover:text-navy-800";
@@ -794,8 +811,25 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
         <div className="relative flex shrink-0 flex-wrap items-center gap-2 border border-b-0 border-slate-200 bg-white px-3 pb-2">
           <form onSubmit={onSearchEnter} className="relative w-full max-w-md">
             <input ref={searchRef} autoFocus value={search}
-              onChange={(e) => { setSearch(e.target.value); setError(null); }}
+              onChange={(e) => { setSearch(e.target.value); setError(null); setHi(-1); }}
               onFocus={() => search.trim() && setBrowse(true)}
+              onKeyDown={(e) => {
+                const listOpen = (browse || (search.trim() !== "" && !/^\d+$/.test(search.trim()))) && visible.length > 0;
+                if (listOpen && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+                  e.preventDefault();
+                  setHi((h) => (e.key === "ArrowDown" ? Math.min(visible.length - 1, h + 1) : Math.max(0, h - 1)));
+                  return;
+                }
+                if (search !== "" || listOpen || lines.length === 0) return;
+                const at = Math.max(0, lines.findIndex((l) => l.product.id === selected));
+                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                  e.preventDefault();
+                  editLine(lines[at].product.id, e.key === "ArrowLeft" ? "qty" : "price");
+                } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                  e.preventDefault();
+                  setSelected(lines[Math.min(lines.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))].product.id);
+                }
+              }}
               // closes only when the focus really left the field (the "Məhsul" key and F2 bring it straight back)
               onBlur={() => setTimeout(() => { if (document.activeElement !== searchRef.current) setBrowse(false); }, 150)}
               placeholder="Barkodu oxudun və ya məhsul adı yazın"
@@ -803,13 +837,13 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
               className="h-11 w-full rounded-xl border-2 border-navy-800/15 bg-white px-3 text-base text-navy-800 outline-none focus:border-gold-500" />
             {(browse || (search.trim() !== "" && !/^\d+$/.test(search.trim()))) && visible.length > 0 && (
               <ul className="absolute left-0 right-0 z-30 mt-1 max-h-[50vh] overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
-                {visible.map((p) => {
+                {visible.map((p, idx) => {
                   const out = p.stockQty <= 0;
                   return (
-                    <li key={p.id}>
+                    <li key={p.id} ref={idx === hi ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}>
                       <button type="button" disabled={out} onMouseDown={(e) => e.preventDefault()}
                         onClick={() => { pick(p, takeQty()); setSearch(""); setBrowse(false); searchRef.current?.focus(); }}
-                        className="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 px-3 py-2 text-left text-sm hover:bg-slate-50 disabled:opacity-50">
+                        className={cx("grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 px-3 py-2 text-left text-sm hover:bg-slate-50 disabled:opacity-50", idx === hi && "bg-navy-800/10")}>
                         <span className="min-w-0 truncate font-medium text-navy-800">{p.name}<span className="ml-2 font-mono text-xs font-normal text-slate-400">{p.barcode ?? p.code}</span></span>
                         <span className={cx("text-xs", out ? "text-rose-600" : "text-slate-500")}>{out ? "bitib" : `${qtyText(p.stockQty)} ${p.unit}`}</span>
                         <span className="w-24 text-right font-semibold tabular-nums text-navy-800">{formatMoney(priceOf(p, level))}</span>
@@ -869,13 +903,14 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
                     <td className={cx(cell, "truncate font-mono text-xs text-slate-500")}>{l.product.barcode ?? l.product.code}</td>
                     <td className={cell}>
                       {l.product.trackSerial ? (
-                        <button type="button" onClick={() => setSerialFor(l.product)} className="w-full rounded-lg border border-slate-200 py-1 text-xs font-semibold text-navy-800 hover:border-gold-500">IMEI: {l.serials?.length ?? 0}</button>
+                        <button type="button" data-line={id} data-edit="qty" onClick={() => setSerialFor(l.product)} className="w-full rounded-lg border border-slate-200 py-1 text-xs font-semibold text-navy-800 hover:border-gold-500">IMEI: {l.serials?.length ?? 0}</button>
                       ) : weighed ? (
-                        <button type="button" onClick={() => setWeigh({ product: l.product, line: true })} className="w-full rounded-lg border border-slate-200 py-1 font-semibold tabular-nums text-navy-800 hover:border-gold-500">{qtyWithUnit(num(l.quantity), l.product.unit)}</button>
+                        <button type="button" data-line={id} data-edit="qty" onClick={() => setWeigh({ product: l.product, line: true })} className="w-full rounded-lg border border-slate-200 py-1 font-semibold tabular-nums text-navy-800 hover:border-gold-500">{qtyWithUnit(num(l.quantity), l.product.unit)}</button>
                       ) : (
                         <div className="flex items-center justify-center gap-1">
                           <button type="button" onClick={() => setQty(id, num(l.quantity) - 1)} aria-label="Azalt" className="h-7 w-7 rounded-md border border-slate-200 text-slate-600 hover:border-gold-500">−</button>
                           <input value={l.quantity} aria-label="Miqdar" inputMode={unitKind(l.product.unit) === "piece" ? "numeric" : "decimal"}
+                            data-line={id} data-edit="qty" onFocus={(e) => { setSelected(id); e.target.select(); }} onKeyDown={backToScan}
                             onChange={(e) => patch(id, { quantity: unitKind(l.product.unit) === "piece" ? e.target.value.replace(/\D/g, "") : e.target.value })}
                             className="h-7 w-14 rounded-md border border-slate-200 text-center font-semibold tabular-nums outline-none focus:border-gold-500" />
                           <button type="button" onClick={() => setQty(id, num(l.quantity) + 1)} aria-label="Artır" className="h-7 w-7 rounded-md border border-slate-200 text-slate-600 hover:border-gold-500">+</button>
@@ -884,6 +919,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
                     </td>
                     <td className={cell}>
                       <input value={l.price} aria-label="Qiymət" inputMode="decimal" onChange={(e) => patch(id, { price: e.target.value })}
+                        data-line={id} data-edit="price" onFocus={(e) => { setSelected(id); e.target.select(); }} onKeyDown={backToScan}
                         className="h-7 w-full rounded-md border border-transparent bg-transparent text-right tabular-nums text-navy-800 outline-none hover:border-slate-200 focus:border-gold-500 focus:bg-white" />
                     </td>
                     <td className={cell}>

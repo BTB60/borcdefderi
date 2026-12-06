@@ -165,6 +165,9 @@ public class SalesService {
         }
     }
 
+    /** Selling at a price other than the product's own (retail or wholesale) needs this permission. */
+    public static final String PERM_PRICE_EDIT = "TILL_LINE_EDIT";
+
     private CurrentMember requireSales() {
         return tenant.requirePermission(PERM_SALES);
     }
@@ -197,6 +200,11 @@ public class SalesService {
             BigDecimal qty = it.quantity().setScale(3, RoundingMode.HALF_UP);
             BigDecimal list = wholesale && p.wholesalePrice() != null ? p.wholesalePrice() : p.salePrice();
             BigDecimal price = Money.of(it.unitPrice() != null ? it.unitPrice() : list);
+            // only the owner and members with TILL_LINE_EDIT may sell above or below the product's own price
+            if (!free && price.compareTo(Money.of(list)) != 0 && !m.has(PERM_PRICE_EDIT)) {
+                throw ApiException.forbidden("PRICE_CHANGE_FORBIDDEN", "“" + p.name() + "” qiyməti " + Money.of(list)
+                        + " AZN-dir. Qiyməti dəyişmək üçün mağaza sahibinin icazəsi lazımdır");
+            }
             BigDecimal gross = Money.of(qty.multiply(price));
             BigDecimal disc = Money.of(it.discount() != null ? it.discount() : BigDecimal.ZERO);
             if (disc.compareTo(gross) > 0) throw ApiException.badRequest("INVALID_DISCOUNT", "Endirim məbləğdən çox ola bilməz");

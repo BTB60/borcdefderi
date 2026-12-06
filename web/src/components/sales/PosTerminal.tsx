@@ -822,7 +822,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
                 }
                 if (search !== "" || listOpen || lines.length === 0) return;
                 const at = Math.max(0, lines.findIndex((l) => l.product.id === selected));
-                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && can("TILL_LINE_EDIT")) {
                   e.preventDefault();
                   editLine(lines[at].product.id, e.key === "ArrowLeft" ? "qty" : "price");
                 } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {

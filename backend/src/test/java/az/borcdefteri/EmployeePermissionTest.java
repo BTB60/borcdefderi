@@ -147,4 +147,16 @@ class EmployeePermissionTest extends IntegrationTestBase {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error", is("INVALID_PERMISSION")));
     }
+
+    @Test
+    void ownerCanAllowArrowKeyLineEditingAtTheTill() throws Exception {
+        String owner = register("Ox Market");
+        activateSubscription(owner, "SEMI_ANNUAL");
+        String email = uniqueEmail("kassir-ox");
+        post(owner, "/api/employees", Map.of("email", email, "password", EMPLOYEE_PASSWORD,
+                "fullName", "Kassir Nigar", "permissions", perms("SALES", "TILL_LINE_EDIT"), "jobTitle", "CASHIER"))
+                .andExpect(status().isCreated());
+        get(login(email, EMPLOYEE_PASSWORD), "/api/auth/me")
+                .andExpect(jsonPath("$.permissions", hasItems("SALES", "TILL_LINE_EDIT")));
+    }
 }

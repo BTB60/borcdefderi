@@ -123,8 +123,9 @@ public class SalesController {
     }
 
     @GetMapping("/finance/monthly")
-    public List<ProfitService.MonthPoint> monthly(@RequestParam(defaultValue = "12") int months) {
-        return profit.monthly(months);
+    public List<ProfitService.MonthPoint> monthly(@RequestParam(defaultValue = "12") int months,
+                                                  @RequestParam(required = false) Integer year) {
+        return profit.monthly(months, year);
     }
 
     @GetMapping("/finance/top-products")

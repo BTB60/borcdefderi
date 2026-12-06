@@ -6,7 +6,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "HesabPro — kassa, satış, anbar və barkod proqramı",
+    default: "HesabPro — kassa, satış, anbar proqramı və borc dəftəri",
     template: "%s · HesabPro",
   },
   description: DEFAULT_DESCRIPTION,
@@ -16,10 +16,10 @@ export const metadata: Metadata = {
     type: "website",
     siteName: SITE_NAME,
     locale: "az_AZ",
-    title: "HesabPro — kassa, satış, anbar və barkod proqramı",
+    title: "HesabPro — kassa, satış, anbar proqramı və borc dəftəri",
     description: DEFAULT_DESCRIPTION,
   },
-  twitter: { card: "summary_large_image", title: "HesabPro — kassa, satış, anbar və barkod proqramı", description: DEFAULT_DESCRIPTION },
+  twitter: { card: "summary_large_image", title: "HesabPro — kassa, satış, anbar proqramı və borc dəftəri", description: DEFAULT_DESCRIPTION },
   // iPhone: "Ana ekrana əlavə et" opens HesabPro full-screen like an app, with its own name and icon
   appleWebApp: { capable: true, title: "HesabPro", statusBarStyle: "default" },
   formatDetection: { telephone: false },

@@ -16,6 +16,8 @@ export type Landing = {
   lead: string;
   sections: LandingSection[];
   faq: [string, string][];
+  /** other spellings people type for the same thing (without ə/ş/ı, "online"), shown once under the lead */
+  aka?: string[];
   /** language of the page's text; the site is Azerbaijani, one page is Russian */
   lang?: "az" | "ru";
 };
@@ -24,11 +26,12 @@ export const LANDINGS: Landing[] = [
   {
     slug: "kassa-proqrami",
     name: "Kassa proqramı",
-    title: "Kassa proqramı — mağaza və market üçün onlayn kassa",
+    title: "Kassa proqramı — mağaza və market üçün online kassa proqramı",
     description:
-      "HesabPro kassa proqramı: barkod skaneri, çek printeri, nağd, kart, qarışıq və nisyə ödəniş, qaytarma və gün sonu hesabatı. Windows, brauzer və Android-də işləyir.",
-    keywords: ["kassa proqramı", "onlayn kassa", "kassa proqramı yüklə", "mağaza kassası", "программа для кассы"],
-    h1: "Kassa proqramı: sürətli satış, çek və gün sonu bir ekranda",
+      "HesabPro online kassa proqramı: barkod skaneri, çek printeri, nağd, kart, qarışıq və nisyə ödəniş, qaytarma və gün sonu hesabatı. Windows, brauzer və Android-də işləyir.",
+    keywords: ["kassa proqramı", "online kassa proqramı", "onlayn kassa", "kassa programi", "online kassa programi", "kassa proqramı yüklə", "программа для кассы"],
+    aka: ["online kassa proqramı", "onlayn kassa", "kassa programi", "online kassa programi"],
+    h1: "Kassa proqramı: online kassa, sürətli satış, çek və gün sonu bir ekranda",
     lead:
       "HesabPro kassa proqramı mağaza, market və butiklər üçündür. Kassir malı barkodla oxudur, ödəniş növünü seçir, çek çap olunur və satış dərhal anbar qalığına, kassaya və hesabatlara düşür.",
     sections: [
@@ -44,7 +47,7 @@ export const LANDINGS: Landing[] = [
         ],
       },
       {
-        h2: "Windows kassa proqramı, brauzer və telefon",
+        h2: "Online kassa proqramı: Windows, brauzer və telefon",
         text: "Windows üçün HesabPro Kassa proqramı tam ekranda açılır, çek printeri və pul qutusu ilə işləyir. Eyni hesabla brauzerdən (kompüter, planşet) və Android tətbiqindən də satış etmək olar. Telefon tətbiqində internet kəsiləndə satış dayanmır, internet gələndə özü göndərilir.",
       },
       {
@@ -57,9 +60,10 @@ export const LANDINGS: Landing[] = [
       },
     ],
     faq: [
-      ["Kassa proqramını quraşdırmaq lazımdır?", "Brauzerdə quraşdırmasız işləyir. Çek printeri və pul qutusu üçün Windows kassa proqramını yükləyə bilərsiniz."],
+      ["Online kassa proqramını quraşdırmaq lazımdır?", "Xeyr, brauzerdə quraşdırmasız işləyir. Çek printeri və pul qutusu üçün Windows kassa proqramını yükləyə bilərsiniz."],
       ["Hansı ödəniş növləri var?", "Nağd, kart, qarışıq (nağd + kart) və nisyə. Nisyə satış müştərinin borcuna yazılır."],
       ["Barkod skaneri ilə işləyir?", "Bəli. USB barkod skaneri malı birbaşa səbətə əlavə edir; telefonda kamera ilə oxutmaq olar."],
+      ["İnternet kəsiləndə online kassa dayanır?", "Telefon tətbiqində satış davam edir və internet gələndə özü göndərilir."],
     ],
   },
   {
@@ -68,13 +72,14 @@ export const LANDINGS: Landing[] = [
     title: "Satış proqramı — satış, borc və mənfəət hesabatı",
     description:
       "HesabPro satış proqramı: kassa, nisyə satış, qaytarma, topdan və pərakəndə qiymət, gəlir-mənfəət hesabatı və kassir üzrə satış. Azərbaycan dilində, mağazalar üçün.",
-    keywords: ["satış proqramı", "satış uçotu", "mağaza satış proqramı", "satış hesabatı", "программа для продаж"],
+    keywords: ["satış proqramı", "satis programi", "satış uçotu", "mağaza satış proqramı", "satış hesabatı", "программа для продаж"],
+    aka: ["satis programi", "mağaza satış proqramı"],
     h1: "Satış proqramı: hər satışın mənfəəti, borcu və kassiri görünür",
     lead:
       "HesabPro ilə hər satış avtomatik qeydə alınır: hansı mal, neçəyə, hansı kassir, nağd, yoxsa nisyə. Gün, ay və kassir üzrə satışı, maya dəyərini və xalis mənfəəti bir yerdə görürsünüz.",
     sections: [
       {
-        h2: "Satışdan hesabata qədər",
+        h2: "Satış proqramı: satışdan hesabata qədər",
         text: "Satış kassada edilir, qalan hər şeyi proqram özü yazır.",
         points: [
           "Anbar qalığı satışla azalır",
@@ -99,7 +104,7 @@ export const LANDINGS: Landing[] = [
     ],
     faq: [
       ["Satış hesabatını necə görürəm?", "Hesabatlar bölməsində gün, ay və kassir üzrə satış, maya dəyəri və mənfəət görünür; Excel və PDF-ə çıxarmaq olar."],
-      ["Nisyə satış etmək olar?", "Bəli. Nisyə satış müştərinin borcuna yazılır, son ödəmə tarixi yaxınlaşanda proqram xatırladır."],
+      ["Satış proqramında nisyə satmaq olar?", "Bəli. Nisyə satış müştərinin borcuna yazılır, son ödəmə tarixi yaxınlaşanda proqram xatırladır."],
       ["Bir neçə mağaza üçün işləyir?", "Bəli. Bir hesabla bir neçə filial idarə edilir, bütün filialların günlük satışı bir cədvəldə görünür."],
     ],
   },
@@ -109,13 +114,14 @@ export const LANDINGS: Landing[] = [
     title: "Anbar proqramı — qalıq, mal qəbulu və sayım",
     description:
       "HesabPro anbar proqramı: mal qalığı, az qalan mallar, təchizatçıdan mal qəbulu, sayım, son istifadə tarixi, filiallar arası mal göndərmə və Excel idxalı.",
-    keywords: ["anbar proqramı", "anbar uçotu", "anbar uçotu proqramı", "mal qalığı", "складской учёт", "программа для склада"],
+    keywords: ["anbar proqramı", "anbar programi", "anbar uçotu", "anbar uçotu proqramı", "mal qalığı", "складской учёт", "программа для склада"],
+    aka: ["anbar programi", "anbar uçotu proqramı"],
     h1: "Anbar proqramı: qalığı, qəbulu və sayımı kağızsız aparın",
     lead:
       "HesabPro anbarı satışla bir yerdə aparır: mal satılanda qalıq özü azalır, təchizatçıdan mal gələndə qəbul sənədi ilə artır. Nə qurtarır, nə yatıb qalır, nəyin tarixi keçir — bir baxışda görünür.",
     sections: [
       {
-        h2: "Anbar bölməsində nələr var",
+        h2: "Anbar proqramında nələr var",
         text: "Gündəlik anbar işinin hamısı bir bölmədə.",
         points: [
           "Hər malın qalığı və az qalan mallar siyahısı",
@@ -140,24 +146,25 @@ export const LANDINGS: Landing[] = [
       },
     ],
     faq: [
-      ["Anbar qalığı özü yenilənir?", "Bəli. Satış qalığı azaldır, mal qəbulu artırır, qaytarma geri qaytarır."],
+      ["Anbar proqramında qalıq özü yenilənir?", "Bəli. Satış qalığı azaldır, mal qəbulu artırır, qaytarma geri qaytarır."],
       ["Sayım necə aparılır?", "Sayım bölməsində malları barkodla oxudub faktiki sayı yazırsınız; proqram fərqi göstərir."],
       ["Malları Excel-dən yükləmək olar?", "Bəli. Məhsul siyahısını Excel faylından bir dəfəyə idxal edə bilərsiniz."],
     ],
   },
   {
     slug: "barkod-proqrami",
-    name: "Barkod proqramı",
-    title: "Barkod proqramı — barkodla satış, sayım və bonus kart",
+    name: "Barkod satış proqramı",
+    title: "Barkod satış proqramı — barkodla satış, sayım və bonus kart",
     description:
-      "HesabPro barkod proqramı: USB skaner və telefon kamerası ilə barkod oxutmaq, barkodla satış və sayım, barkodlu bonus kartlar, IMEI ilə zəmanət axtarışı.",
-    keywords: ["barkod proqramı", "barkod oxuyucu proqram", "barkodla satış", "штрихкод программа", "программа штрихкод"],
-    h1: "Barkod proqramı: skaner və telefon kamerası ilə işləyin",
+      "HesabPro barkod satış proqramı: USB skaner və telefon kamerası ilə barkod oxutmaq, barkodla satış və sayım, barkodlu bonus kartlar, IMEI ilə zəmanət axtarışı.",
+    keywords: ["barkod satış proqramı", "barkod proqramı", "barkod satis programi", "barkod programi", "barkodla satış", "программа штрихкод"],
+    aka: ["barkod proqramı", "barkod satis programi", "barkod programi"],
+    h1: "Barkod satış proqramı: skaner və telefon kamerası ilə satış",
     lead:
       "HesabPro-da barkod hər yerdə işləyir: kassada satış, anbarda sayım və mal qəbulu, bonus kart, zəmanət axtarışı. Adi USB barkod skaneri kifayətdir, telefonda isə kamera skaner olur.",
     sections: [
       {
-        h2: "Barkod harada istifadə olunur",
+        h2: "Barkod satış proqramı necə işləyir",
         text: "Bir dəfə məhsula barkod yazın, sonra hər əməliyyat skanerlə gedir.",
         points: [
           "Kassada: mal skan olunan kimi səbətə düşür",
@@ -177,7 +184,7 @@ export const LANDINGS: Landing[] = [
       },
     ],
     faq: [
-      ["Xüsusi barkod skaneri lazımdır?", "Xeyr. Klaviatura rejimində işləyən adi USB skaner kifayətdir; telefonda kamera istifadə olunur."],
+      ["Barkod satış proqramı üçün xüsusi skaner lazımdır?", "Xeyr. Klaviatura rejimində işləyən adi USB skaner kifayətdir; telefonda kamera istifadə olunur."],
       ["Barkodu olmayan mallar necə satılır?", "Malı adı ilə axtarıb səbətə əlavə etmək olar."],
       ["Bonus kartlar da barkodludur?", "Bəli. Hər müştərinin bonus kartının öz barkodu var; kassada skan olunur."],
     ],
@@ -259,16 +266,17 @@ export const LANDINGS: Landing[] = [
   {
     slug: "borc-defteri",
     name: "Borc dəftəri",
-    title: "Borc dəftəri proqramı — nisyə və müştəri borcları",
+    title: "Borc dəftəri — online borc dəftəri və nisyə uçotu",
     description:
-      "HesabPro elektron borc dəftəri: müştəri nisyə borcları, son ödəmə tarixi, WhatsApp və SMS xatırlatma, hesab çıxarışı, taksit qrafiki və müştəriyə borc linki.",
-    keywords: ["borc dəftəri", "nisyə dəftəri", "elektron borc dəftəri", "müştəri borcları", "долговая тетрадь"],
-    h1: "Borc dəftəri: nisyə borcları kağızsız və mübahisəsiz",
+      "HesabPro online borc dəftəri: müştəri nisyə borcları, son ödəmə tarixi, WhatsApp və SMS xatırlatma, hesab çıxarışı, taksit qrafiki və müştəriyə borc linki.",
+    keywords: ["borc dəftəri", "online borc dəftəri", "borc defteri", "online borc defteri", "nisyə dəftəri", "elektron borc dəftəri", "borc dəftəri proqramı", "müştəri borcları", "долговая книга", "долговая тетрадь", "учёт долгов"],
+    aka: ["online borc dəftəri", "borc defteri", "online borc defteri", "elektron borc dəftəri", "nisyə dəftəri"],
+    h1: "Online borc dəftəri: nisyə borcları kağızsız və mübahisəsiz",
     lead:
-      "Kağız nisyə dəftəri itir, cırılır, səhv yazılır. HesabPro-da hər müştərinin borcu, ödənişləri və son ödəmə tarixi bir kartdadır; vaxtı çatanda proqram özü xatırladır.",
+      "Kağız nisyə dəftəri itir, cırılır, səhv yazılır. HesabPro online borc dəftəridir: hər müştərinin borcu, ödənişləri və son ödəmə tarixi bir kartdadır; vaxtı çatanda proqram özü xatırladır. HesabPro məhz borc dəftəri kimi yaranıb, kassa və anbar sonra əlavə olunub.",
     sections: [
       {
-        h2: "Müştəri borc kartı",
+        h2: "Borc dəftərində müştəri kartı",
         text: "Kimin nə qədər borcu var, nə vaxt ödəməlidir, nə alıb, nə ödəyib — hamısı bir kartda.",
         points: [
           "Kassada nisyə satış borca avtomatik yazılır",
@@ -294,6 +302,8 @@ export const LANDINGS: Landing[] = [
       ["Kağız dəftərdəki borcları necə köçürüm?", "Müştəriləri Excel-dən idxal edin və ya hər birinin borcunu əl ilə daxil edin."],
       ["Müştəri öz borcunu görə bilər?", "Bəli. Ona göndərdiyiniz linkdən borcunu və ödənişlərini görür."],
       ["Xatırlatma avtomatik göndərilir?", "Proqram vaxtı çatan borcları tapır və hazır mesaj qurur; WhatsApp və ya SMS ilə bir toxunuşla göndərirsiniz."],
+      ["Online borc dəftəri telefonda işləyir?", "Bəli. Android tətbiqində borclara baxmaq, nisyə satış etmək və ödəniş qəbul etmək olar; brauzerdə də işləyir."],
+      ["Borc dəftəri ilə kassa ayrıca ödənişlidir?", "Xeyr, ayrı proqram deyil: borc dəftəri, kassa və anbar eyni HesabPro hesabındadır. Paketlər ana səhifədə göstərilir."],
     ],
   },
   {
@@ -343,7 +353,7 @@ export const LANDINGS: Landing[] = [
     title: "Программа для магазина и кассы в Азербайджане — HesabPro",
     description:
       "HesabPro — программа для кассы, склада и учёта продаж для магазинов в Азербайджане: штрихкод, долговая тетрадь (в долг), бонусные карты, Windows-касса и Android.",
-    keywords: ["программа для магазина", "программа для кассы", "складской учёт", "программа штрихкод", "POS система Азербайджан"],
+    keywords: ["программа для магазина", "программа для кассы", "складской учёт", "программа штрихкод", "долговая книга", "учёт долгов", "POS система Азербайджан"],
     h1: "Программа для магазина: касса, склад и долги в одном месте",
     lead:
       "HesabPro — облачная программа для магазинов в Азербайджане: касса со штрихкодом, складской учёт, долги покупателей, бонусные карты и отчёты. Работает в браузере, на Windows и на Android. Интерфейс программы на азербайджанском языке.",
@@ -358,8 +368,8 @@ export const LANDINGS: Landing[] = [
         points: ["Товары с малым остатком", "Залежавшиеся товары", "Долги поставщикам"],
       },
       {
-        h2: "Долговая тетрадь и бонусные карты",
-        text: "Долги покупателей с датой оплаты и напоминанием через WhatsApp или SMS. Бонусные карты со штрихкодом и приложение HesabPro Kart для покупателей.",
+        h2: "Долговая книга (учёт долгов) и бонусные карты",
+        text: "Электронная долговая книга: долги покупателей с датой оплаты и напоминанием через WhatsApp или SMS. Бонусные карты со штрихкодом и приложение HesabPro Kart для покупателей.",
       },
       {
         h2: "Отчёты",

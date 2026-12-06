@@ -6,26 +6,33 @@ export const SITE_NAME = "HesabPro";
 /** What shop owners in Azerbaijan type into Google, in Azerbaijani and Russian. */
 export const KEYWORDS = [
   "kassa proqramı",
+  "online kassa proqramı",
   "satış proqramı",
   "anbar proqramı",
   "barkod proqramı",
+  "barkod satış proqramı",
   "market proqramı",
   "mağaza proqramı",
   "POS proqramı",
   "POS sistemi",
   "borc dəftəri",
+  "borc defteri",
+  "online borc dəftəri",
+  "elektron borc dəftəri",
   "nisyə dəftəri",
   "bonus kart proqramı",
   "anbar uçotu",
   "программа для кассы",
   "программа для магазина",
   "складской учёт",
+  "долговая книга",
+  "учёт долгов",
   "программа штрихкод",
   "POS система Азербайджан",
 ];
 
 export const DEFAULT_DESCRIPTION =
-  "HesabPro — Azərbaycan mağazaları üçün kassa, satış, anbar və barkod proqramı: borc (nisyə) dəftəri, bonus kartlar, Windows kassa və Android tətbiqi. Brauzerdə işləyir, quraşdırma lazım deyil.";
+  "HesabPro — Azərbaycan mağazaları üçün kassa, satış, anbar, barkod proqramı və elektron borc (nisyə) dəftəri: bonus kartlar, Windows kassa və Android tətbiqi. Brauzerdə işləyir, quraşdırma lazım deyil.";
 
 export const ORGANIZATION_LD = {
   "@context": "https://schema.org",
@@ -52,7 +59,7 @@ export const SOFTWARE_LD = {
   featureList: [
     "Satış kassası və barkod skaneri",
     "Anbar qalığı, mal qəbulu və sayım",
-    "Müştəri borcları (nisyə dəftəri)",
+    "Elektron borc dəftəri (nisyə, müştəri borcları)",
     "Bonus kartlar",
     "Windows kassa proqramı və Android tətbiqi",
     "Filiallar, işçilər və hesabatlar",

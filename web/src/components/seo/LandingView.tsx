@@ -32,8 +32,8 @@ export function landingMetadata(slug: string): Metadata {
 }
 
 const TEXT = {
-  az: { start: "Pulsuz başla", login: "Daxil ol", home: "Ana səhifə", faq: "Tez-tez verilən suallar", more: "HesabPro-nun bütün imkanları", cta: "HesabPro-nu bu gün yoxlayın", ctaText: "Qeydiyyat bir dəqiqə çəkir; quraşdırma lazım deyil." },
-  ru: { start: "Начать бесплатно", login: "Войти", home: "Главная", faq: "Частые вопросы", more: "Все возможности HesabPro", cta: "Попробуйте HesabPro сегодня", ctaText: "Регистрация занимает минуту, устанавливать ничего не нужно." },
+  az: { start: "Pulsuz başla", login: "Daxil ol", home: "Ana səhifə", faq: "Tez-tez verilən suallar", more: "HesabPro-nun bütün imkanları", cta: "HesabPro-nu bu gün yoxlayın", ctaText: "Qeydiyyat bir dəqiqə çəkir; quraşdırma lazım deyil.", aka: "Belə də axtarılır" },
+  ru: { start: "Начать бесплатно", login: "Войти", home: "Главная", faq: "Частые вопросы", more: "Все возможности HesabPro", cta: "Попробуйте HesabPro сегодня", ctaText: "Регистрация занимает минуту, устанавливать ничего не нужно.", aka: "Также ищут" },
 };
 
 /** A public keyword page: plain server-rendered HTML, no client JavaScript of its own. */
@@ -68,6 +68,7 @@ export function LandingView({ slug }: { slug: string }) {
             </nav>
             <h1 className="mt-4 font-serif text-3xl font-semibold leading-tight md:text-5xl">{l.h1}</h1>
             <p className="mt-5 max-w-3xl text-lg text-white/75">{l.lead}</p>
+            {l.aka && <p className="mt-3 text-sm text-white/50">{t.aka}: {l.aka.join(", ")}</p>}
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/register" className="rounded-2xl bg-gold-500 px-6 py-3.5 font-semibold text-navy-900 hover:bg-gold-400">{t.start}</Link>
               <Link href="/#funksiyalar" className="rounded-2xl border border-white/25 px-6 py-3.5 font-medium text-white hover:border-white/60">{t.more}</Link>

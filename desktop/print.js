@@ -112,7 +112,8 @@ async function rasterize(html, dots, dataDir) {
         for (let x = 0; x < Math.min(w, dots); x++) {
           const i = ((r + skip) * w + x) * 4;
           const lum = 0.114 * bgra[i] + 0.587 * bgra[i + 1] + 0.299 * bgra[i + 2];
-          if (bgra[i + 3] > 0 && lum < 160) bits[(y + r) * dots + x] = 1; // transparent = paper
+          // 200, not 160: the soft edges of the letters count as ink too, so thin text comes out solid, not broken
+          if (bgra[i + 3] > 0 && lum < 200) bits[(y + r) * dots + x] = 1; // transparent = paper
         }
       }
       return Math.max(rows, 0);

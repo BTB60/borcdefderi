@@ -132,12 +132,13 @@ export default function TillPinPage() {
             </div>
 
             <div className="mt-6 flex h-14 items-center justify-center gap-3 rounded-2xl bg-slate-50 ring-1 ring-slate-200" aria-live="polite" aria-label={`${pin.length} rəqəm yazılıb`}>
-              {Array.from({ length: MAX }).map((_, i) => (
-                <span key={i} className={`h-3.5 w-3.5 rounded-full transition-colors ${i < pin.length ? "bg-navy-800" : i < 4 ? "bg-slate-300" : "bg-slate-200"}`} />
+              {/* four places; a fifth and sixth appear only while a longer PIN is typed */}
+              {Array.from({ length: Math.max(4, pin.length) }).map((_, i) => (
+                <span key={i} className={`h-3.5 w-3.5 rounded-full transition-colors ${i < pin.length ? "bg-navy-800" : "bg-slate-300"}`} />
               ))}
             </div>
             <p className={`mt-2 min-h-[1.25rem] text-center text-sm font-medium ${error ? "text-rose-600" : "text-slate-400"}`} role={error ? "alert" : undefined}>
-              {error ?? (busy ? "Yoxlanılır…" : "4–6 rəqəm")}
+              {error ?? (busy ? "Yoxlanılır…" : "PIN-i yazıb Enter basın")}
             </p>
 
             <div className="mt-3 grid grid-cols-3 gap-2.5">

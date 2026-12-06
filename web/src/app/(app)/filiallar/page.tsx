@@ -189,7 +189,7 @@ function NewBranch({ onDone }: { onDone: (b: Branch) => void }) {
       </div>
       <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-600/15">Filial ödənişlidir: hər filialın öz abunəsi olur, pulsuz sınaq verilmir. Filial yaradılandan sonra paket seçib ödəniş edirsiniz; ödəniş təsdiqlənəndə filial işə başlayır.</p>
       <p className="text-xs text-slate-500">Hər filialın öz malları, anbarı, kassası və müştəriləri olur. Malları buradan “Mal göndər” ilə köçürə bilərsiniz.</p>
-      <div className="flex gap-2"><Button type="submit" variant="gold" disabled={busy}>Filial yarat</Button><Button variant="ghost" onClick={() => setOpen(false)}>Ləğv et</Button></div>
+      <div className="flex gap-2"><Button type="submit" variant="gold" disabled={busy}>Filial yarat</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Ləğv et</Button></div>
     </form>
   );
 }

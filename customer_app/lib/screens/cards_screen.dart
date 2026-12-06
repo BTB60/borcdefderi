@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../api.dart';
@@ -7,6 +6,7 @@ import '../card_widget.dart';
 import '../effects.dart';
 import '../main.dart';
 import '../models.dart';
+import '../program_panel.dart';
 import '../promo_widgets.dart';
 import '../theme_picker.dart';
 import '../themes.dart';
@@ -258,7 +258,7 @@ class _CardsScreenState extends State<CardsScreen> with TickerProviderStateMixin
           _stat('Hər alışdan', '${c.percent == c.percent.roundToDouble() ? c.percent.toStringAsFixed(0) : c.percent}%'),
         ]),
         if (c.storePhone != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text('${c.storeName} · ${c.storePhone}', style: TextStyle(color: Colors.grey.shade700))),
-        _program(c),
+        ProgramPanel(card: c),
         const SizedBox(height: 16),
         const Text('Bonus tarixçəsi', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: navy)),
         const SizedBox(height: 6),
@@ -282,62 +282,6 @@ class _CardsScreenState extends State<CardsScreen> with TickerProviderStateMixin
       ]),
     );
   }
-
-  /// Səviyyə, möhür kartı, bonusun yanma tarixi və "Dostunu dəvət et".
-  Widget _program(LoyaltyCard c) {
-    final p = c.program;
-    final rows = <Widget>[];
-    if (p != null && p.tierName != null) {
-      rows.add(_line(Icons.workspace_premium, 'Səviyyə: ${p.tierName} · ${p.tierPercent?.toStringAsFixed(p.tierPercent! % 1 == 0 ? 0 : 1)}%'));
-    }
-    if (p != null && p.nextTierName != null && p.toNextTier != null) {
-      rows.add(_line(Icons.trending_up, '${p.nextTierName} üçün daha ${money(p.toNextTier!)} alış'));
-    }
-    if (p != null && p.stampGoal > 0) {
-      rows.add(Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Row(children: [
-          const Icon(Icons.local_cafe, size: 18, color: navy),
-          const SizedBox(width: 8),
-          for (var i = 0; i < p.stampGoal && i < 12; i++)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: Icon(i < p.stamps ? Icons.circle : Icons.circle_outlined, size: 14, color: i < p.stamps ? navy : Colors.grey),
-            ),
-          const SizedBox(width: 6),
-          Flexible(child: Text('${p.stamps}/${p.stampGoal}${p.stampProductName != null ? ' · ${p.stampProductName}' : ''}',
-              style: TextStyle(color: Colors.grey.shade700, fontSize: 13))),
-        ]),
-      ));
-    }
-    if (p != null && p.expiresOn != null) {
-      rows.add(_line(Icons.hourglass_bottom, 'Bonus ${DateFormat('dd.MM.yyyy').format(p.expiresOn!)} tarixində yanacaq — ondan əvvəl alış edin',
-          color: Colors.deepOrange));
-    }
-    if (c.inviteLink != null) {
-      rows.add(Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: OutlinedButton.icon(
-          onPressed: () async {
-            await Clipboard.setData(ClipboardData(text: 'Bu linklə ${c.storeName} bonus kartını pulsuz al: ${c.inviteLink}'));
-            if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Dəvət linki kopyalandı — dostunuza göndərin')));
-          },
-          icon: const Icon(Icons.group_add),
-          label: const Text('Dostunu dəvət et — linki kopyala'),
-        ),
-      ));
-    }
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows);
-  }
-
-  Widget _line(IconData icon, String text, {Color? color}) => Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Row(children: [
-          Icon(icon, size: 18, color: color ?? navy),
-          const SizedBox(width: 8),
-          Flexible(child: Text(text, style: TextStyle(color: color ?? Colors.grey.shade800, fontSize: 13))),
-        ]),
-      );
 
   Widget _stat(String label, String value) => Expanded(
         child: Container(

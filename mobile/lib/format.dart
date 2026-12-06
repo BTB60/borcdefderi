@@ -40,7 +40,7 @@ const permissionLabels = {
   'SALES': 'Satış',
   'TILL_SETTINGS': 'Kassa parametrləri',
   'RETURN_APPROVE': 'Qaytarmanı təsdiq (menecer)',
-  'TILL_LINE_EDIT': 'Kassada ← → ilə miqdar və qiymət',
+  'TILL_LINE_EDIT': 'Kassada malın qiymətini dəyişmək',
 };
 
 /// Sections a package may include (every menu section except the subscription page), in menu order.

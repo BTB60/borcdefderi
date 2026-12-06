@@ -243,6 +243,8 @@ export function PosTerminal({ onSold, fill = false, scanner = false }: {
   }, []);
 
   const { me, isOwner, can } = useAuth();
+  // a cashier may raise or lower a line's price only with the owner's permission (the owner always may)
+  const mayPrice = can("TILL_LINE_EDIT");
   const mayConfigure = isOwner || can("TILL_SETTINGS");
   const app = desktop();
   const [pending, setPending] = useState(0);
@@ -822,7 +824,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
                 }
                 if (search !== "" || listOpen || lines.length === 0) return;
                 const at = Math.max(0, lines.findIndex((l) => l.product.id === selected));
-                if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && can("TILL_LINE_EDIT")) {
+                if (e.key === "ArrowLeft" || (e.key === "ArrowRight" && mayPrice)) {
                   e.preventDefault();
                   editLine(lines[at].product.id, e.key === "ArrowLeft" ? "qty" : "price");
                 } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
@@ -918,7 +920,8 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
                       )}
                     </td>
                     <td className={cell}>
-                      <input value={l.price} aria-label="Qiymət" inputMode="decimal" onChange={(e) => patch(id, { price: e.target.value })}
+                      <input value={l.price} aria-label="Qiymət" inputMode="decimal" onChange={(e) => patch(id, { price: e.target.value })} readOnly={!mayPrice} tabIndex={mayPrice ? undefined : -1}
+                        title={mayPrice ? undefined : "Qiyməti dəyişmək üçün mağaza sahibinin icazəsi lazımdır"}
                         data-line={id} data-edit="price" onFocus={(e) => { setSelected(id); e.target.select(); }} onKeyDown={backToScan}
                         className="h-7 w-full rounded-md border border-transparent bg-transparent text-right tabular-nums text-navy-800 outline-none hover:border-slate-200 focus:border-gold-500 focus:bg-white" />
                     </td>
@@ -1289,7 +1292,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
                     {editing === id && (
                       <div className="mt-2 grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-2">
                         <label className="text-[11px] text-slate-500">Qiymət (₼)
-                          <input value={l.price} onChange={(e) => patch(id, { price: e.target.value })} inputMode="decimal" className="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm outline-none focus:border-gold-500" />
+                          <input value={l.price} onChange={(e) => patch(id, { price: e.target.value })} readOnly={!mayPrice} title={mayPrice ? undefined : "Qiyməti dəyişmək üçün mağaza sahibinin icazəsi lazımdır"} inputMode="decimal" className="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm outline-none focus:border-gold-500" />
                         </label>
                         <label className="text-[11px] text-slate-500">Sətir endirimi (₼)
                           <input value={l.discount} onChange={(e) => patch(id, { discount: e.target.value })} inputMode="decimal" className="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm outline-none focus:border-gold-500" />

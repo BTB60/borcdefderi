@@ -20,6 +20,8 @@ const MOVE_LABEL: Record<MovementKind, string> = {
   SUPPLIER_PAYMENT: "Şirkətə borc ödənildi",
   PURCHASE: "Mal alışı",
   COURIER_HANDOVER: "Kuryer pulu",
+  REPAIR_PAYMENT: "Təmir ödənişi",
+  REPAIR_REFUND: "Təmir qaytarma",
   EXPENSE: "Xərc",
   EXPENSE_REVERSAL: "Xərc geri qaytarıldı",
   PAYMENT_REVERSAL: "Ödəniş ləğvi / düzəlişi",

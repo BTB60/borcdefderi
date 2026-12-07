@@ -517,7 +517,7 @@ export interface CashAccount { id: string; name: string; kind: CashKind; isDefau
 
 export type MovementKind =
   | "OPENING" | "DEPOSIT" | "WITHDRAWAL" | "TRANSFER_IN" | "TRANSFER_OUT" | "DEBT_COLLECTION" | "SUPPLIER_PAYMENT"
-  | "EXPENSE" | "EXPENSE_REVERSAL" | "SALE" | "SALE_REFUND" | "COUNT_ADJUSTMENT" | "PAYMENT_REVERSAL" | "PURCHASE" | "COURIER_HANDOVER";
+  | "EXPENSE" | "EXPENSE_REVERSAL" | "SALE" | "SALE_REFUND" | "COUNT_ADJUSTMENT" | "PAYMENT_REVERSAL" | "PURCHASE" | "COURIER_HANDOVER" | "REPAIR_PAYMENT" | "REPAIR_REFUND";
 
 export interface CashMovement {
   id: string; accountId: string; accountName: string; direction: "IN" | "OUT"; amount: number; kind: MovementKind;

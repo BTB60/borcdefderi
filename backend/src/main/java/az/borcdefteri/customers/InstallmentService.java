@@ -3,6 +3,8 @@ package az.borcdefteri.customers;
 import az.borcdefteri.audit.AuditService;
 import az.borcdefteri.common.ApiException;
 import az.borcdefteri.common.Money;
+import az.borcdefteri.debts.DebtService;
+import az.borcdefteri.debts.DebtType;
 import az.borcdefteri.tenant.CurrentMember;
 import az.borcdefteri.tenant.TenantService;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -23,7 +25,8 @@ import java.util.UUID;
 /**
  * Nisyə hissə-hissə (taksit qrafiki): a customer's debt split into monthly parts with dates. Money the customer
  * pays after the plan starts (any "Borc ödə" / payment on their debts) covers the parts in order, so the plan
- * always shows what is paid, what is due and what is late — with no extra step for the cashier.
+ * always shows what is paid, what is due and what is late — with no extra step for the cashier. An optional
+ * taksit əlavəsi (markup, a percentage of the split sum) is added to the customer's debt when the plan is made.
  */
 @Service
 @RestController
@@ -32,20 +35,28 @@ public class InstallmentService {
     public record Item(int seq, LocalDate dueDate, BigDecimal amount, BigDecimal paid, String status, long daysLate) {}
 
     /** status: ACTIVE, COMPLETED. */
+    /** {@code total} includes {@code markup} (the taksit əlavəsi of {@code markupPercent}). */
     public record Plan(UUID id, UUID customerId, String customerName, String customerPhone, BigDecimal total, BigDecimal paid,
                        BigDecimal left, BigDecimal overdue, String status, OffsetDateTime startedAt, String note,
-                       Item next, List<Item> items) {}
+                       Item next, List<Item> items, BigDecimal markup, BigDecimal markupPercent, int everyMonths) {}
 
-    public record PlanRequest(BigDecimal total, Integer count, LocalDate firstDate, Integer everyMonths, String note) {}
+    /**
+     * {@code total}: the part of the open debt to split (default: all of it). {@code markupPercent} (0–100): the
+     * taksit əlavəsi, added to the debt and to the plan.
+     */
+    public record PlanRequest(BigDecimal total, Integer count, LocalDate firstDate, Integer everyMonths, String note,
+                              BigDecimal markupPercent) {}
 
     private final JdbcClient jdbc;
     private final TenantService tenant;
     private final AuditService audit;
+    private final DebtService debts;
 
-    public InstallmentService(JdbcClient jdbc, TenantService tenant, AuditService audit) {
+    public InstallmentService(JdbcClient jdbc, TenantService tenant, AuditService audit, DebtService debts) {
         this.jdbc = jdbc;
         this.tenant = tenant;
         this.audit = audit;
+        this.debts = debts;
     }
 
     private CurrentMember member() {
@@ -82,14 +93,29 @@ public class InstallmentService {
         if (every < 1 || every > 12) throw ApiException.badRequest("INVALID_PERIOD", "Aralıq 1–12 ay olmalıdır");
         LocalDate first = req.firstDate() != null ? req.firstDate() : tenant.today().plusMonths(1);
         if (first.isBefore(tenant.today())) throw ApiException.badRequest("INVALID_DATE", "İlk ödəniş tarixi keçmişdə ola bilməz");
+        BigDecimal pct = req.markupPercent() == null ? BigDecimal.ZERO : req.markupPercent().setScale(2, RoundingMode.HALF_UP);
+        if (pct.signum() < 0 || pct.compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw ApiException.badRequest("INVALID_MARKUP", "Taksit əlavəsi 0–100% arasında olmalıdır");
+        }
+        BigDecimal markup = Money.of(total.multiply(pct).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP));
+        if (markup.signum() > 0) {
+            // the newest open debt of the customer carries the əlavə (one "Borc artır" entry, visible in its history)
+            List<DebtService.DebtView> owing = debts.lockForParty(m, DebtType.CUSTOMER_DEBT, id).stream()
+                    .filter(d -> d.remainingAmount().signum() > 0).toList();
+            DebtService.DebtView target = owing.get(owing.size() - 1);
+            debts.increaseLocked(m, target, markup, null, null,
+                    "Taksit əlavəsi " + pct.stripTrailingZeros().toPlainString() + "% (" + count + " hissə)");
+            total = total.add(markup);
+        }
 
         jdbc.sql("UPDATE installment_plans SET closed_at = now() WHERE store_id = :s AND customer_id = :c AND closed_at IS NULL")
                 .param("s", m.storeId()).param("c", id).update();
         UUID planId = UUID.randomUUID();
         jdbc.sql("""
-                INSERT INTO installment_plans (id, store_id, customer_id, total, note, created_by)
-                VALUES (:id, :s, :c, :t, :n, :by)
+                INSERT INTO installment_plans (id, store_id, customer_id, total, note, created_by, markup, markup_percent, every_months)
+                VALUES (:id, :s, :c, :t, :n, :by, :mk, :mp, :ev)
                 """).param("id", planId).param("s", m.storeId()).param("c", id).param("t", total)
+                .param("mk", markup).param("mp", pct).param("ev", every)
                 .param("n", req.note() == null || req.note().isBlank() ? null : req.note().trim().substring(0, Math.min(300, req.note().trim().length())))
                 .param("by", m.userId()).update();
         // equal parts; the last one takes the qəpik left over
@@ -100,7 +126,8 @@ public class InstallmentService {
                     .param("p", planId).param("i", i).param("d", first.plusMonths((long) (i - 1) * every))
                     .param("a", i == count ? last : part).update();
         }
-        audit.log(m.storeId(), m.userId(), "INSTALLMENT_PLAN_CREATED", "CUSTOMER", id.toString(), total + " AZN, " + count + " hissə");
+        audit.log(m.storeId(), m.userId(), "INSTALLMENT_PLAN_CREATED", "CUSTOMER", id.toString(),
+                total + " AZN, " + count + " hissə" + (markup.signum() > 0 ? ", əlavə " + markup + " AZN" : ""));
         return load(m.storeId(), planId, tenant.today());
     }
 
@@ -143,13 +170,15 @@ public class InstallmentService {
     }
 
     Plan load(UUID storeId, UUID planId, LocalDate today) {
-        record Head(UUID customerId, String name, String phone, BigDecimal total, OffsetDateTime started, String note) {}
+        record Head(UUID customerId, String name, String phone, BigDecimal total, OffsetDateTime started, String note,
+                    BigDecimal markup, BigDecimal markupPercent, int every) {}
         Head h = jdbc.sql("""
-                SELECT p.customer_id, c.name, c.phone, p.total, p.started_at, p.note
+                SELECT p.customer_id, c.name, c.phone, p.total, p.started_at, p.note, p.markup, p.markup_percent, p.every_months
                 FROM installment_plans p JOIN customers c ON c.id = p.customer_id WHERE p.id = :id AND p.store_id = :s
                 """).param("id", planId).param("s", storeId)
                 .query((rs, n) -> new Head(rs.getObject("customer_id", UUID.class), rs.getString("name"), rs.getString("phone"),
-                        rs.getBigDecimal("total"), rs.getObject("started_at", OffsetDateTime.class), rs.getString("note"))).single();
+                        rs.getBigDecimal("total"), rs.getObject("started_at", OffsetDateTime.class), rs.getString("note"),
+                        rs.getBigDecimal("markup"), rs.getBigDecimal("markup_percent"), rs.getInt("every_months"))).single();
         // money recorded on the customer's debts since the plan started (cancelled payments do not count)
         BigDecimal paidSince = Money.of(jdbc.sql("""
                 SELECT COALESCE(SUM(p.amount), 0) FROM payments p JOIN debts d ON d.id = p.debt_id
@@ -183,6 +212,7 @@ public class InstallmentService {
         }
         BigDecimal left = Money.of(h.total().subtract(paid));
         return new Plan(planId, h.customerId(), h.name(), h.phone(), Money.of(h.total()), Money.of(paid), left, Money.of(overdue),
-                left.signum() == 0 ? "COMPLETED" : "ACTIVE", h.started(), h.note(), next, items);
+                left.signum() == 0 ? "COMPLETED" : "ACTIVE", h.started(), h.note(), next, items,
+                Money.of(h.markup()), h.markupPercent(), h.every());
     }
 }

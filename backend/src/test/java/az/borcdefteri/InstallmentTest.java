@@ -55,4 +55,35 @@ class InstallmentTest extends IntegrationTestBase {
                 .header("Authorization", "Bearer " + owner)).andExpect(jsonPath("$.closed", is(true)));
         get(owner, "/api/installments").andExpect(jsonPath("$", hasSize(0)));
     }
+
+    @Test
+    void markupIsAddedToTheDebtAndThePlan() throws Exception {
+        String owner = register("Taksit Faiz Mağazası");
+        activateSubscription(owner, "SEMI_ANNUAL");
+        UUID customer = createCustomer(owner, "Faizli Müştəri", "+994501234568");
+        UUID older = UUID.fromString(body(createDebt(owner, "CUSTOMER_DEBT", customer, "100.00").andExpect(status().isCreated())).get("id").asText());
+        UUID newer = UUID.fromString(body(createDebt(owner, "CUSTOMER_DEBT", customer, "500.00").andExpect(status().isCreated())).get("id").asText());
+        String base = "/api/customers/" + customer + "/installments";
+        LocalDate today = LocalDate.now(clock);
+
+        post(owner, base, Map.of("count", 3, "total", "600", "markupPercent", "150")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", is("INVALID_MARKUP")));
+
+        // 600 + 10% = 660 in 6 parts of 110, every 2 months
+        post(owner, base, Map.of("count", 6, "total", "600", "markupPercent", "10", "everyMonths", 2, "firstDate", today.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total", is(660.0))).andExpect(jsonPath("$.markup", is(60.0)))
+                .andExpect(jsonPath("$.markupPercent", is(10.0))).andExpect(jsonPath("$.everyMonths", is(2)))
+                .andExpect(jsonPath("$.items", hasSize(6))).andExpect(jsonPath("$.items[0].amount", is(110.0)))
+                .andExpect(jsonPath("$.items[1].dueDate", is(today.plusMonths(2).toString())));
+        // the əlavə went onto the newest open debt; the open balance is now 660
+        get(owner, "/api/debts/" + newer).andExpect(jsonPath("$.amount", is(560.0))).andExpect(jsonPath("$.remainingAmount", is(560.0)));
+        get(owner, "/api/debts/" + older).andExpect(jsonPath("$.amount", is(100.0)));
+        get(owner, base).andExpect(jsonPath("$.openBalance", is(660.0))).andExpect(jsonPath("$.plan.left", is(660.0)));
+
+        // without an əlavə nothing changes on the debt
+        post(owner, base, Map.of("count", 2, "total", "200")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total", is(200.0))).andExpect(jsonPath("$.markup", is(0.0)));
+        get(owner, base).andExpect(jsonPath("$.openBalance", is(660.0)));
+    }
 }

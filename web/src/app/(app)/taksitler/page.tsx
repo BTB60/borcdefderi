@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Alert, Badge, Card, EmptyState, PageHeader, Spinner, StatCard } from "@/components/ui";
-import { ITEM_STATUS, installmentText, type InstallmentPlan } from "@/components/debts/Installments";
+import { Alert, Badge, Button, Card, EmptyState, Input, PageHeader, Spinner, StatCard } from "@/components/ui";
+import { ITEM_STATUS, installmentText, printInstallment, type InstallmentPlan } from "@/components/debts/Installments";
 import { ApiError, api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -14,7 +14,8 @@ export default function InstallmentsPage() {
   const { me } = useAuth();
   const [plans, setPlans] = useState<InstallmentPlan[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"all" | "late" | "week">("all");
+  const [filter, setFilter] = useState<"all" | "late" | "week" | "done">("all");
+  const [q, setQ] = useState("");
 
   useEffect(() => {
     api<InstallmentPlan[]>("/api/installments").then(setPlans).catch((e) => setError(e instanceof ApiError ? e.message : "Yüklənmədi"));
@@ -27,7 +28,12 @@ export default function InstallmentsPage() {
   const late = active.filter((p) => p.overdue > 0);
   const weekEnd = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
   const week = active.filter((p) => p.overdue === 0 && p.next && p.next.dueDate <= weekEnd);
-  const shown = filter === "late" ? late : filter === "week" ? week : plans;
+  const completed = plans.filter((p) => p.status === "COMPLETED");
+  const byFilter = filter === "late" ? late : filter === "week" ? week : filter === "done" ? completed : plans;
+  const needle = q.trim().toLowerCase();
+  const digits = needle.replace(/\D/g, "");
+  const shown = needle ? byFilter.filter((p) => p.customerName.toLowerCase().includes(needle) || (p.note ?? "").toLowerCase().includes(needle)
+    || (digits.length >= 3 && (p.customerPhone ?? "").replace(/\D/g, "").includes(digits))) : byFilter;
 
   return (
     <>
@@ -37,11 +43,14 @@ export default function InstallmentsPage() {
         <StatCard label="Bu həftə gözlənilir" value={formatMoney(week.reduce((s, p) => s + (p.next ? p.next.amount - p.next.paid : 0), 0))} hint={`${week.length} müştəri`} tone="amber" />
         <StatCard label="Taksitdə qalan borc" value={formatMoney(active.reduce((s, p) => s + p.left, 0))} hint={`${active.length} aktiv qrafik`} tone="navy" />
       </section>
-      <div className="mb-4 inline-flex rounded-xl bg-slate-100 p-1" role="tablist">
-        {([["all", "Hamısı"], ["late", `Gecikən (${late.length})`], ["week", `Bu həftə (${week.length})`]] as const).map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={filter === k} onClick={() => setFilter(k)}
-            className={`rounded-lg px-4 py-1.5 text-sm font-medium ${filter === k ? "bg-white text-navy-800 shadow" : "text-slate-500"}`}>{l}</button>
-        ))}
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1" role="tablist">
+          {([["all", "Hamısı"], ["late", `Gecikən (${late.length})`], ["week", `Bu həftə (${week.length})`], ["done", `Tam ödənib (${completed.length})`]] as const).map(([k, l]) => (
+            <button key={k} role="tab" aria-selected={filter === k} onClick={() => setFilter(k)}
+              className={`rounded-lg px-4 py-1.5 text-sm font-medium ${filter === k ? "bg-white text-navy-800 shadow" : "text-slate-500"}`}>{l}</button>
+          ))}
+        </div>
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ad, telefon və ya qeyd (məs. IMEI)" aria-label="Axtar" className="w-auto min-w-[16rem] flex-1 sm:flex-none" />
       </div>
       {shown.length === 0 ? (
         <EmptyState title="Taksit yoxdur" text="Müştərinin kartında “Borcu hissələrə böl” ilə qrafik qurun." />
@@ -65,15 +74,21 @@ export default function InstallmentsPage() {
                   <span className="text-slate-500">Ödənib {formatMoney(p.paid)} / {formatMoney(p.total)}</span>
                   <span className="font-medium text-navy-800">Qalıb {formatMoney(p.left)}</span>
                 </div>
+                {(p.markup > 0 || p.note) && (
+                  <p className="mt-1 text-xs text-slate-500">{p.note}{p.note && p.markup > 0 ? " · " : ""}{p.markup > 0 ? `əlavə ${p.markupPercent}% (${formatMoney(p.markup)}) daxil` : ""}</p>
+                )}
                 {p.next && (
                   <p className="mt-2 flex items-center gap-2 text-sm">
                     <span className="text-slate-500">Növbəti:</span> {formatDate(p.next.dueDate)} · <b>{formatMoney(p.next.amount - p.next.paid)}</b>
                     <Badge tone={ITEM_STATUS[p.next.status].tone}>{ITEM_STATUS[p.next.status].label}{p.next.status === "OVERDUE" ? ` ${p.next.daysLate} gün` : ""}</Badge>
                   </p>
                 )}
-                {wa && p.status === "ACTIVE" && (
-                  <a href={wa} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-500">WhatsApp xatırlatma</a>
-                )}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {wa && p.status === "ACTIVE" && (
+                    <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-500">WhatsApp xatırlatma</a>
+                  )}
+                  <Button variant="outline" onClick={() => printInstallment(me?.storeName ?? "", p)}>🖨 Qrafik</Button>
+                </div>
               </Card>
             );
           })}

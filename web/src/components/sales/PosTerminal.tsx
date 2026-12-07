@@ -14,10 +14,11 @@ import { TillLabelsModal } from "@/components/sales/TillLabels";
 import { lockMinutes, setLockMinutes } from "@/components/sales/TillLock";
 import type { Party, Product, Sale } from "@/lib/types";
 import { WeightEntry } from "@/components/sales/WeightEntry";
+import { InstallmentAfterSale } from "@/components/debts/Installments";
 import { FreeAmount } from "@/components/sales/FreeAmount";
 import { SerialEntry } from "@/components/sales/SerialEntry";
 import { BonusByPhoneModal, type PhoneMatch } from "@/components/sales/BonusByPhone";
-import { isWeighed, qtyWithUnit, unitKind } from "@/lib/units";
+import { isMeasured, isPoured, qtyWithUnit, unitKind, unitShort } from "@/lib/units";
 import { shortBranch, useBranchStock } from "@/lib/branchStock";
 
 const PRODUCTS_CACHE = "pos_cache_products";
@@ -200,6 +201,8 @@ export function PosTerminal({ onSold, fill = false, scanner = false }: {
   const [flash, setFlash] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ sale: Sale; change: number; offline?: boolean } | null>(null);
+  // taksit right after a sale on credit: the sale's customer and the credit part
+  const [taksit, setTaksit] = useState<{ customerId: string; customerName: string; credit: number } | null>(null);
   const [printError, setPrintError] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
   const [autoPrint, setAutoPrint] = useState(true);
@@ -354,7 +357,7 @@ Təşəkkür edirik!`;
   /** A tap or a scan: goods sold by weight ask for the weight, the rest go in one by one. */
   const pick = useCallback((p: Product, qty = 1) => {
     if (p.trackSerial) setSerialFor(p);
-    else if (isWeighed(p.unit)) setWeigh({ product: p });
+    else if (isMeasured(p.unit)) setWeigh({ product: p });
     else add(p, qty);
   }, [add]);
   /** "Cədvəl" view: the quantity typed beside the barcode is for the next item only. */
@@ -463,7 +466,7 @@ Təşəkkür edirik!`;
   const bonusAmount = r2(Math.max(0, Math.min(num(bonusInput), bonusAvailable, subtotal - discountAmount)));
   const total = r2(Math.max(0, subtotal - discountAmount - bonusAmount));
   // pieces only: 1,25 kq of tomatoes is one item, not 1,25
-  const itemCount = lines.reduce((s, l) => s + (isWeighed(l.product.unit) ? 1 : num(l.quantity)), 0);
+  const itemCount = lines.reduce((s, l) => s + (isMeasured(l.product.unit) ? 1 : num(l.quantity)), 0);
 
   // Müştəri ekranı: a second window (second monitor) shows the customer what is being rung up
   useEffect(() => {
@@ -924,7 +927,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
             <tbody>
               {lines.map((l, i) => {
                 const id = l.product.id;
-                const weighed = isWeighed(l.product.unit);
+                const weighed = isMeasured(l.product.unit);
                 const short = num(l.quantity) > l.product.stockQty;
                 const on = selected === id;
                 return (
@@ -1286,14 +1289,14 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
               {lines.map((l) => {
                 const id = l.product.id;
                 const short = num(l.quantity) > l.product.stockQty;
-                const weighed = isWeighed(l.product.unit);
+                const weighed = isMeasured(l.product.unit);
                 return (
                   <li key={id} className="px-2 py-2.5">
                     <div className="flex items-start gap-3">
                       <button type="button" onClick={() => setEditing(editing === id ? null : id)} className="min-w-0 flex-1 text-left">
                         <p className="truncate text-sm font-medium text-navy-800">{l.product.name}</p>
                         <p className="text-xs text-slate-500">
-                          {weighed ? `${formatMoney(num(l.price))} / ${unitKind(l.product.unit) === "g" ? "q" : "kq"} × ${qtyWithUnit(num(l.quantity), l.product.unit)}` : `${formatMoney(num(l.price))} × ${l.quantity || 0}`}
+                          {weighed ? `${formatMoney(num(l.price))} / ${unitShort(l.product.unit)} × ${qtyWithUnit(num(l.quantity), l.product.unit)}` : `${formatMoney(num(l.price))} × ${l.quantity || 0}`}
                           {l.disc > 0 && <span className="text-rose-600"> · −{formatMoney(l.disc)}</span>}
                           {short && <span className="text-rose-600"> · anbarda {weighed ? qtyWithUnit(l.product.stockQty, l.product.unit) : qtyText(l.product.stockQty)}</span>}
                         </p>
@@ -1309,8 +1312,8 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
                         </button>
                       ) : weighed ? (
                         <button type="button" onClick={() => setWeigh({ product: l.product, line: true })}
-                          className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-semibold tabular-nums text-navy-800 hover:border-gold-500" aria-label="Çəkini dəyiş">
-                          ⚖ {qtyWithUnit(num(l.quantity), l.product.unit)}
+                          className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-semibold tabular-nums text-navy-800 hover:border-gold-500" aria-label={isPoured(l.product.unit) ? "Həcmi dəyiş" : "Çəkini dəyiş"}>
+                          {isPoured(l.product.unit) ? "🧪" : "⚖"} {qtyWithUnit(num(l.quantity), l.product.unit)}
                         </button>
                       ) : (
                         <>
@@ -1647,6 +1650,12 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
       {done && (
         <Modal open title="Satış tamamlandı" onClose={() => { setDone(null); searchRef.current?.focus(); }}
           footer={<>
+            {!done.offline && done.sale.creditAmount > 0 && done.sale.customerId && can("CUSTOMER_DEBTS") && (
+              <Button variant="outline" onClick={() => {
+                setTaksit({ customerId: done.sale.customerId!, customerName: done.sale.customerName ?? "Müştəri", credit: done.sale.creditAmount });
+                setDone(null);
+              }}>Taksitə böl</Button>
+            )}
             {!done.offline && <Button variant="outline" onClick={() => void shareReceipt(done.sale)}>WhatsApp-a çek</Button>}
             <Button variant="outline" disabled={autoPrint && !mayReprint} title={autoPrint && !mayReprint ? "Çeki təkrar çap etmək üçün mağaza sahibinin icazəsi lazımdır" : undefined} onClick={() => printSale(done.sale, done.change, done.offline)}>{autoPrint ? "Çeki yenidən çap et" : "Çeki çap et"}</Button>
             <Button variant="gold" autoFocus data-pos-next onClick={() => { setDone(null); setTimeout(() => searchRef.current?.focus(), 0); }}>Yeni satış <Kbd>Boşluq</Kbd></Button>
@@ -1676,6 +1685,11 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
             )}
           </div>
         </Modal>
+      )}
+
+      {taksit && (
+        <InstallmentAfterSale customerId={taksit.customerId} customerName={taksit.customerName} credit={taksit.credit}
+          storeName={me?.storeName ?? ""} onClose={() => { setTaksit(null); setTimeout(() => searchRef.current?.focus(), 0); }} />
       )}
 
       {serialFor && (

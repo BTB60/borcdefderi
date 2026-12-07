@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Alert, Button, Field, Input, Modal, Select } from "@/components/ui";
 import { API_URL, ApiError, api, getToken } from "@/lib/api";
 import type { Party, Product, ProductCategory } from "@/lib/types";
-import { UNIT_SUGGESTIONS, isWeighed, unitKind } from "@/lib/units";
+import { UNIT_SUGGESTIONS, isMeasured, isPoured, unitShort } from "@/lib/units";
 
 /**
  * Məhsul kartı: create or edit a product with everything the store sets on it (code, barcode, category, supplier,
@@ -115,7 +115,9 @@ export function ProductModal({ product, categories, suppliers, onCategory, onClo
             <option value="">—</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </Select>
         </Field>
-        <Field label="Ölçü vahidi" hint={isWeighed(form.unit) ? "Kassada çəki qram və ya kq ilə yazılır; qiymət 1 " + (unitKind(form.unit) === "g" ? "qram" : "kq") + " üçündür" : "ədəd — tam say; kq / qram — çəki ilə satış"}>
+        <Field label="Ölçü vahidi" hint={isMeasured(form.unit)
+          ? (isPoured(form.unit) ? "Kassada həcm ml və ya litr ilə yazılır (tökmə ətir, yağ); qiymət 1 " : "Kassada çəki qram və ya kq ilə yazılır; qiymət 1 ") + unitShort(form.unit) + " üçündür"
+          : "ədəd — tam say; kq / qram — çəki ilə, ml / litr — həcmlə satış; m², ton və s. — kəsr miqdar"}>
           <Input maxLength={20} list="unit-options" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} placeholder="ədəd, kq, qram, litr" />
           <datalist id="unit-options">{UNIT_SUGGESTIONS.map((u) => <option key={u} value={u} />)}</datalist>
         </Field>

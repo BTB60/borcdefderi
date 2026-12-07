@@ -117,8 +117,19 @@ public class ClaudeGateway implements AssistantGateway {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "ASSISTANT_BUSY", "Köməkçi hazırda məşğuldur, bir az sonra yenidən yazın");
         } catch (AnthropicServiceException e) {
             log.warn("Claude API error {}: {}", e.statusCode(), e.getMessage());
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "ASSISTANT_ERROR", "Köməkçi cavab verə bilmədi, bir az sonra yenidən cəhd edin");
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "ASSISTANT_ERROR",
+                    "Köməkçi cavab verə bilmədi, bir az sonra yenidən cəhd edin (" + reason(e) + ")");
         }
+    }
+
+    /** A short tag for the owner / support: which side of the Claude account failed, without the API's own text. */
+    static String reason(AnthropicServiceException e) {
+        String msg = e.getMessage() == null ? "" : e.getMessage().toLowerCase(java.util.Locale.ROOT);
+        int code = e.statusCode();
+        if (code == 401 || code == 403) return "kod " + code + ": API açarı";
+        if (msg.contains("credit balance") || msg.contains("billing")) return "kod " + code + ": balans";
+        if (code == 404 || msg.contains("model")) return "kod " + code + ": model";
+        return "kod " + code;
     }
 
     private ToolResult run(ToolExecutor executor, ToolUseBlock call) {

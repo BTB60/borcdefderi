@@ -38,9 +38,12 @@ export function PhoneInput({ value, onChange, required, autoFocus, id, className
 
 /** The local part (up to 9 digits) of an Azerbaijani number in any common form. */
 export function localDigits(phone: string | null | undefined): string {
-  let d = (phone ?? "").replace(/\D/g, "");
-  // only a full international number loses "994" — a local 99 4xx xx xx keeps it
-  if (d.startsWith("994") && d.length >= 12) d = d.slice(3);
+  const s = (phone ?? "").trim();
+  let d = s.replace(/\D/g, "");
+  // "+994…" / "00994…" (the stored form, even half typed) always loses the code; a bare "994…" only when it is a
+  // full international number, so a local 99 4xx xx xx keeps it
+  if (/^(\+|00)\s*994/.test(s)) d = d.slice(s.startsWith("+") ? 3 : 5);
+  else if (d.startsWith("994") && d.length >= 12) d = d.slice(3);
   else if (d.startsWith("0")) d = d.slice(1);
   return d.slice(0, 9);
 }

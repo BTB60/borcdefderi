@@ -44,19 +44,28 @@ function Kpi({ label, value, hint, tone, onClick }: { label: string; value: stri
   );
 }
 
-function Bars({ data, format, color }: { data: { label: string; value: number }[]; format: (v: number) => string; color: string }) {
+/** Bar chart. With {@code showValues} every bar carries its amount on top (bars then stop at 85% to leave room). */
+function Bars({ data, format, color, showValues = false }: { data: { label: string; value: number }[]; format: (v: number) => string; color: string; showValues?: boolean }) {
   const max = Math.max(1, ...data.map((d) => d.value));
+  const top = showValues ? 85 : 100;
   return (
     <div className="flex h-44 gap-1.5">
-      {data.map((d, i) => (
+      {data.map((d, i) => {
+        const h = Math.max(d.value > 0 ? 4 : 1.5, (d.value / max) * top);
+        return (
         <div key={i} className="group relative flex h-full flex-1 flex-col items-center" title={`${d.label}: ${format(d.value)}`}>
           <div className="relative flex w-full flex-1 items-end">
-            <span className="pointer-events-none absolute -top-1 left-1/2 z-10 hidden -translate-x-1/2 -translate-y-full whitespace-nowrap rounded bg-navy-800 px-1.5 py-0.5 text-[10px] text-white group-hover:block">{format(d.value)}</span>
-            <div className={cx("w-full rounded-t-md transition-all", color)} style={{ height: `${Math.max(d.value > 0 ? 4 : 1.5, (d.value / max) * 100)}%`, opacity: d.value > 0 ? 1 : 0.25 }} />
+            {showValues ? (
+              <span className={cx("pointer-events-none absolute left-1/2 mb-1 -translate-x-1/2 whitespace-nowrap text-[11px] font-semibold tabular-nums", d.value > 0 ? "text-navy-800" : "text-slate-300")} style={{ bottom: `${h}%` }}>{format(d.value)}</span>
+            ) : (
+              <span className="pointer-events-none absolute -top-1 left-1/2 z-10 hidden -translate-x-1/2 -translate-y-full whitespace-nowrap rounded bg-navy-800 px-1.5 py-0.5 text-[10px] text-white group-hover:block">{format(d.value)}</span>
+            )}
+            <div className={cx("w-full rounded-t-md transition-all", color)} style={{ height: `${h}%`, opacity: d.value > 0 ? 1 : 0.25 }} />
           </div>
           <span className="mt-1 h-3 text-[10px] text-slate-400">{d.label}</span>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -119,7 +128,7 @@ export function OverviewTab({ onError, go }: { onError: (m: string | null) => vo
             <h2 className="font-serif text-lg font-semibold text-navy-800">Gəlir</h2>
             <span className="text-xs text-slate-400">son 6 ay · cəmi {formatMoney(data.totalRevenue)}</span>
           </div>
-          <Bars data={revenue} format={formatMoney} color="bg-gold-500" />
+          <Bars data={revenue} format={formatMoney} color="bg-gold-500" showValues />
         </Card>
       </section>
 

@@ -265,7 +265,7 @@ export default function PartyProfilePage() {
         </div>
         {isCustomer && (
           <div className="space-y-6">
-            {isCustomer && can("CUSTOMER_DEBTS") && <InstallmentCard customerId={params.id} storeName={me?.storeName ?? ""} />}
+            {isCustomer && can("CUSTOMER_DEBTS") && <InstallmentCard customerId={params.id} store={{ name: me?.storeName ?? "" }} />}
             <NotesCard base={base} />
             <PortalCard base={base} phone={party.phone} name={party.name} storeName={me?.storeName ?? ""} />
           </div>

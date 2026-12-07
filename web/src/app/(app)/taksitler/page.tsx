@@ -87,7 +87,7 @@ export default function InstallmentsPage() {
                   {wa && p.status === "ACTIVE" && (
                     <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-500">WhatsApp xatırlatma</a>
                   )}
-                  <Button variant="outline" onClick={() => printInstallment(me?.storeName ?? "", p)}>🖨 Qrafik</Button>
+                  <Button variant="outline" onClick={() => void printInstallment({ name: me?.storeName ?? "" }, p)}>🖨 Müqavilə</Button>
                 </div>
               </Card>
             );

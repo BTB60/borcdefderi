@@ -1689,7 +1689,7 @@ Limiti keçərək yenə də nisyə satılsın?`)) {
 
       {taksit && (
         <InstallmentAfterSale customerId={taksit.customerId} customerName={taksit.customerName} credit={taksit.credit}
-          storeName={me?.storeName ?? ""} onClose={() => { setTaksit(null); setTimeout(() => searchRef.current?.focus(), 0); }} />
+          store={{ name: me?.storeName ?? "" }} onClose={() => { setTaksit(null); setTimeout(() => searchRef.current?.focus(), 0); }} />
       )}
 
       {serialFor && (

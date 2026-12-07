@@ -12,7 +12,9 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -33,7 +35,18 @@ public class ProfitService {
 
     public record TopProduct(UUID productId, String name, BigDecimal quantity, BigDecimal revenue, BigDecimal profit) {}
 
-    public record MonthPoint(String month, BigDecimal netSales, BigDecimal costOfGoods, BigDecimal expenses, BigDecimal netResult) {}
+    /**
+     * One calendar month of sales. The first five fields are the original profit-and-loss series; the rest is the owner's monthly
+     * sales statistics: completed sales count, gross sales, returns booked that month, gross profit, average check
+     * (net sales / completed sales) and the same month a year earlier for comparison.
+     */
+    public record MonthPoint(String month, BigDecimal netSales, BigDecimal costOfGoods, BigDecimal expenses, BigDecimal netResult,
+                             long saleCount, BigDecimal sales, BigDecimal returns, BigDecimal grossProfit, BigDecimal averageCheck,
+                             YearAgo previousYear) {}
+
+    /** The same calendar month one year earlier. */
+    public record YearAgo(String month, long saleCount, BigDecimal sales, BigDecimal returns, BigDecimal netSales,
+                          BigDecimal costOfGoods, BigDecimal grossProfit, BigDecimal averageCheck) {}
 
     /** Profit per product: revenue (after line and returned quantities) − cost of the goods sold; margin on revenue. */
     public record ProductProfit(UUID productId, String name, String unit, BigDecimal quantity, BigDecimal revenue, BigDecimal cost,
@@ -82,16 +95,91 @@ public class ProfitService {
                 collections, supplier, new Comparison(pLo, pHi, p.netSales(), p.expenses, p.net()));
     }
 
-    /** Last {@code months} calendar months (current month so far included). */
-    public List<MonthPoint> monthly(int months) {
+    /**
+     * Monthly sales statistics: the last {@code months} calendar months (current month so far included), or, with
+     * {@code year}, January to December of that year (the current year stops at this month). Every month carries the
+     * same month of the previous year. Store-scoped; needs REPORTS (the owner has it).
+     */
+    public List<MonthPoint> monthly(int months, Integer year) {
         CurrentMember m = require();
-        int n = Math.min(Math.max(months, 1), 36);
-        YearMonth end = YearMonth.from(tenant.today());
-        List<MonthPoint> out = new ArrayList<>();
-        for (YearMonth ym = end.minusMonths(n - 1); !ym.isAfter(end); ym = ym.plusMonths(1)) {
-            Totals t = totals(m.storeId(), ym.atDay(1), ym.atEndOfMonth());
-            out.add(new MonthPoint(ym.toString(), t.netSales(), t.cogs(), t.expenses, t.net()));
+        YearMonth now = YearMonth.from(tenant.today());
+        YearMonth first, last;
+        if (year != null) {
+            if (year < 2000 || year > now.getYear()) throw ApiException.badRequest("INVALID_YEAR", "İl düzgün deyil");
+            first = YearMonth.of(year, 1);
+            last = year == now.getYear() ? now : YearMonth.of(year, 12);
+        } else {
+            int n = Math.min(Math.max(months, 1), 36);
+            last = now;
+            first = now.minusMonths(n - 1);
         }
+        Map<String, Agg> agg = aggregate(m.storeId(), first.minusYears(1).atDay(1), last.atEndOfMonth());
+        List<MonthPoint> out = new ArrayList<>();
+        for (YearMonth ym = first; !ym.isAfter(last); ym = ym.plusMonths(1)) {
+            Agg a = agg.getOrDefault(ym.toString(), Agg.EMPTY);
+            YearMonth py = ym.minusYears(1);
+            Agg p = agg.getOrDefault(py.toString(), Agg.EMPTY);
+            out.add(new MonthPoint(ym.toString(), a.netSales(), a.cogs(), Money.of(a.expenses), a.net(),
+                    a.count, Money.of(a.sales), Money.of(a.returns), a.gross(), a.averageCheck(),
+                    new YearAgo(py.toString(), p.count, Money.of(p.sales), Money.of(p.returns), p.netSales(), p.cogs(), p.gross(),
+                            p.averageCheck())));
+        }
+        return out;
+    }
+
+    private static final class Agg {
+        static final Agg EMPTY = new Agg();
+        long count;
+        BigDecimal sales = BigDecimal.ZERO, saleCost = BigDecimal.ZERO, returns = BigDecimal.ZERO, returnCost = BigDecimal.ZERO,
+                expenses = BigDecimal.ZERO;
+
+        BigDecimal netSales() { return Money.of(sales.subtract(returns)); }
+        BigDecimal cogs() { return Money.of(saleCost.subtract(returnCost)); }
+        BigDecimal gross() { return Money.of(netSales().subtract(cogs())); }
+        BigDecimal net() { return Money.of(gross().subtract(expenses)); }
+        BigDecimal averageCheck() {
+            return count == 0 ? Money.zero() : Money.of(netSales().divide(BigDecimal.valueOf(count), 2, java.math.RoundingMode.HALF_UP));
+        }
+    }
+
+    /**
+     * Sales, returns and expenses of one store grouped by calendar month, in three grouped queries. A return is booked in
+     * the month it happened (as in {@link #pnl}); a cancelled sale is fully returned, so it drops out of the net figures and
+     * out of the sale count.
+     */
+    private Map<String, Agg> aggregate(UUID s, LocalDate f, LocalDate t) {
+        Map<String, Agg> out = new HashMap<>();
+        jdbc.sql("""
+                        SELECT to_char(sold_on, 'YYYY-MM') AS m, COALESCE(SUM(total), 0) AS total, COALESCE(SUM(cost_total), 0) AS cost,
+                               COUNT(*) FILTER (WHERE status = 'COMPLETED') AS n
+                        FROM sales WHERE store_id = :s AND sold_on BETWEEN :f AND :t GROUP BY 1
+                        """).param("s", s).param("f", f).param("t", t)
+                .query((rs, i) -> {
+                    Agg a = out.computeIfAbsent(rs.getString("m"), k -> new Agg());
+                    a.sales = rs.getBigDecimal("total");
+                    a.saleCost = rs.getBigDecimal("cost");
+                    a.count = rs.getLong("n");
+                    return a;
+                }).list();
+        jdbc.sql("""
+                        SELECT to_char(returned_on, 'YYYY-MM') AS m, COALESCE(SUM(amount), 0) AS amount, COALESCE(SUM(cost_amount), 0) AS cost
+                        FROM sale_returns WHERE store_id = :s AND returned_on BETWEEN :f AND :t GROUP BY 1
+                        """).param("s", s).param("f", f).param("t", t)
+                .query((rs, i) -> {
+                    Agg a = out.computeIfAbsent(rs.getString("m"), k -> new Agg());
+                    a.returns = rs.getBigDecimal("amount");
+                    a.returnCost = rs.getBigDecimal("cost");
+                    return a;
+                }).list();
+        jdbc.sql("""
+                        SELECT to_char(expense_date, 'YYYY-MM') AS m, COALESCE(SUM(amount), 0) AS amount
+                        FROM expenses WHERE store_id = :s AND deleted_at IS NULL AND expense_date BETWEEN :f AND :t GROUP BY 1
+                        """).param("s", s).param("f", f).param("t", t)
+                .query((rs, i) -> {
+                    Agg a = out.computeIfAbsent(rs.getString("m"), k -> new Agg());
+                    a.expenses = rs.getBigDecimal("amount");
+                    return a;
+                }).list();
         return out;
     }
 

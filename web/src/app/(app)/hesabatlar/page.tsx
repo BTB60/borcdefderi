@@ -56,6 +56,7 @@ export default function ReportsPage() {
     <>
       <PageHeader title="Hesabatlar" subtitle="PDF və Excel faylları canlı məlumatdan hazırlanır (Azərbaycan hərfləri ilə)"
         actions={can("REPORTS") ? <div className="flex flex-wrap gap-2">
+          <Link href="/hesabatlar/aylar" className="inline-flex items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-navy-800 hover:border-gold-500 hover:text-gold-600">Aylara görə satış</Link>
           <Link href="/hesabatlar/kassirler" className="inline-flex items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-navy-800 hover:border-gold-500 hover:text-gold-600">Kassir hesabatı</Link>
         </div> : undefined} />
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}

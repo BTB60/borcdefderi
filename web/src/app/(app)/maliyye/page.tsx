@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Alert, Card, EmptyState, Input, PageHeader, Spinner, StatCard, Table, Td, Th } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
@@ -201,7 +202,10 @@ export default function FinancePage() {
         </>
       )}
       <Card>
-        <h2 className="mb-4 font-serif text-lg font-semibold text-navy-800">Aylıq dinamika (12 ay)</h2>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="font-serif text-lg font-semibold text-navy-800">Aylıq dinamika (12 ay)</h2>
+          <Link href="/hesabatlar/aylar" className="text-sm font-medium text-gold-600 hover:underline">Aylara görə satış →</Link>
+        </div>
         {!months ? <Spinner /> : (
           <div className="space-y-3">
             {months.map((m) => (

@@ -625,7 +625,12 @@ export interface Pnl {
   previous: { from: string; to: string; netSales: number; expenses: number; netResult: number };
 }
 
-export interface MonthPoint { month: string; netSales: number; costOfGoods: number; expenses: number; netResult: number }
+/** The same month one year earlier (aylara görə satış statistikası). */
+export interface MonthYearAgo { month: string; saleCount: number; sales: number; returns: number; netSales: number; costOfGoods: number; grossProfit: number; averageCheck: number }
+export interface MonthPoint {
+  month: string; netSales: number; costOfGoods: number; expenses: number; netResult: number;
+  saleCount: number; sales: number; returns: number; grossProfit: number; averageCheck: number; previousYear: MonthYearAgo;
+}
 
 /** Mal qəbulu: goods bought from a supplier in one document. */
 /** Tədarükçüyə sifariş. */

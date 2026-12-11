@@ -31,8 +31,24 @@ export const KEYWORDS = [
   "POS система Азербайджан",
 ];
 
+// Kept under ~155 characters so Google shows it whole under the result instead of cutting it off.
 export const DEFAULT_DESCRIPTION =
-  "HesabPro — Azərbaycan mağazaları üçün kassa, satış, anbar, barkod proqramı və elektron borc (nisyə) dəftəri: bonus kartlar, Windows kassa və Android tətbiqi. Brauzerdə işləyir, quraşdırma lazım deyil.";
+  "Mağazalar üçün kassa, satış, anbar və barkod proqramı, elektron borc dəftəri və bonus kartlar. Brauzerdə, Windows və Android-də işləyir. Pulsuz başlayın.";
+
+/**
+ * The name Google prints above the result ("HesabPro" instead of "hesabpro.cloud").
+ * Google reads it from WebSite structured data on the home page only.
+ */
+export const WEBSITE_LD = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "@id": `${SITE_URL}/#website`,
+  name: SITE_NAME,
+  alternateName: ["Hesab Pro", "HesabPro Kassa", "hesabpro.cloud"],
+  url: `${SITE_URL}/`,
+  inLanguage: "az",
+  publisher: { "@id": `${SITE_URL}/#organization` },
+};
 
 export const ORGANIZATION_LD = {
   "@context": "https://schema.org",

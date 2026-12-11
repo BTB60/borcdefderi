@@ -1,4 +1,4 @@
-import { ORGANIZATION_LD, SITE_URL, SOFTWARE_LD, faqLd } from "@/lib/seo";
+import { ORGANIZATION_LD, SITE_URL, SOFTWARE_LD, WEBSITE_LD, faqLd } from "@/lib/seo";
 import { JsonLd } from "./JsonLd";
 
 /**
@@ -9,6 +9,7 @@ export function HomeSeo({ faq }: { faq: [string, string][] }) {
   return (
     <>
       <link rel="canonical" href={`${SITE_URL}/`} />
+      <JsonLd data={WEBSITE_LD} />
       <JsonLd data={ORGANIZATION_LD} />
       <JsonLd data={SOFTWARE_LD} />
       <JsonLd data={faqLd(faq)} />
